@@ -14,5 +14,5 @@ export class Engine {
   get maxPR() { return Math.min(devicePixelRatio, [1, 1.25, 1.6, 2][this.quality]); }
   resize() { this.renderer.setPixelRatio(this.maxPR * this.scale); this.renderer.setSize(innerWidth, innerHeight, false); }
   /** Trim resolution when frames run long, restore it when there is headroom. */
-  adapt(dt: number) { if (!this.auto || dt > .25) return; this.avg = this.avg ? this.avg * .97 + dt * .03 : dt; this.hold -= dt; if (this.hold > 0) return; if (this.avg > 1 / 50 && this.scale > .55) { this.scale = Math.max(.55, this.scale - .1); this.hold = 1.6; this.resize(); } else if (this.avg < 1 / 58.5 && this.scale < 1) { this.scale = Math.min(1, this.scale + .05); this.hold = 5; this.resize(); } }
+  adapt(dt: number, target = 60) { if (!this.auto || dt > .25) return; this.avg = this.avg ? this.avg * .97 + dt * .03 : dt; this.hold -= dt; if (this.hold > 0) return; if (this.avg > 1.2 / target && this.scale > .55) { this.scale = Math.max(.55, this.scale - .1); this.hold = 1.6; this.resize(); } else if (this.avg < 1.026 / target && this.scale < 1) { this.scale = Math.min(1, this.scale + .05); this.hold = 5; this.resize(); } }
 }
