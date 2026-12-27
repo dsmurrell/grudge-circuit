@@ -53,3 +53,8 @@ body.touching .h-car{left:50%;transform:translateX(-50%);width:240px;bottom:10px
 .lobby button:disabled{opacity:.55;cursor:default}.lobby button[aria-checked=true]:disabled,.lobby button[aria-pressed=true]:disabled{opacity:1}
 .nextup{display:flex;align-items:center;gap:.8em;min-width:0}.nextup svg{width:3.4em;height:3.4em;flex:none}.nextup p{margin:0;min-width:0}.nextup b,.nextup span{display:block}.nextup span{opacity:.8}
 .till .table li{display:grid;grid-template-columns:1.6em 1fr auto 2.4em;gap:.5em;align-items:baseline}.till .table em{font-style:normal;opacity:.7}.till .table b{text-align:right}.till .table .me span{font-weight:800}
+
+/* phones held upright */
+#turn{display:none}
+@media (orientation:portrait) and (pointer:coarse) and (max-width:640px){body.touching:has(#ui:not(.open)) #turn{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6em;background:#1d4448;color:#f0f2ea;font:800 1.7rem 'Big Shoulders Display',sans-serif;text-align:center}body.touching:has(#ui:not(.open)) #turn i{width:3.2rem;height:5.6rem;border:.3rem solid #ffc21a;border-radius:.6rem;transform:rotate(90deg)}}
+@media (max-height:560px){.results .till .btns{position:sticky;bottom:calc(-1*clamp(16px,5vh,60px));background:#0b1517;padding:8px 0;z-index:2}.nextup span{display:none}.nextup svg{width:2.2em;height:2.2em}.online .cab{margin-bottom:8px}}
