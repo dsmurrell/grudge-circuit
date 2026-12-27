@@ -27,7 +27,7 @@ export const ownEvent = (e: SimEvent, me: number) => MINE.has(e.t) && 'car' in e
 
 /** A guest's side: runs a little ahead of the host, and replays from each update it gets. */
 export class GuestPlay {
-  private hist = new Map<number, Stick>(); private acc = 0; private rate = 1; private seen = 0; private unsent = 0; private margins: number[] = []; ready = false; /** ticks the last update made us go over again */ replayed = 0; corrections = 0; lastHeard = 0;
+  private hist = new Map<number, Stick>(); private acc = 0; private rate = 1; private seen = 0; private unsent = 0; private margins: number[] = []; ready = false; /** ticks the last update made us go over again */ replayed = 0; corrections = 0; lastHeard = 0; private good: ArrayBuffer | null = null;
   /** How early inputs should reach the host, in ticks. Grows on a jumpy connection. */ target = 5;
   constructor(public w: World, public me: number, public race: number) { w.remote = true; for (const c of w.cars) c.ai = undefined; }
   private one(s: Stick) { this.hist.set(this.w.tick + 1, s); /* over the line the host drives us home */ if (!this.w.cars[this.me].finished) drive(this.w, this.w.cars[this.me], s, this.hist.get(this.w.tick)?.reset ?? false); this.w.step(); }
@@ -39,8 +39,10 @@ export class GuestPlay {
   }
   get alpha() { return this.acc / DT; }
   receive(b: ArrayBuffer, now: number) {
-    const h = readHead(b); if (!h || h.race !== this.race || h.tick <= this.seen) return; const w = this.w, was = this.ready ? w.cars.map(c => [c.x + c.ex, c.z + c.ez, c.y + c.ey, c.h + c.eh]) : null; let to = w.tick; this.seen = h.tick; this.lastHeard = now;
-    applyState(w, b); if (!this.ready) { this.ready = true; to = h.tick + 14; }
+    const h = readHead(b); if (!h || h.race !== this.race || h.tick <= this.seen) return; const w = this.w, was = this.ready ? w.cars.map(c => [c.x + c.ex, c.z + c.ez, c.y + c.ey, c.h + c.eh]) : null; let to = w.tick; if (this.ready && h.tick > to + 1200) return;
+    // a damaged update is dropped, and whatever it half changed is put back
+    try { applyState(w, b); this.good = b; } catch { if (!this.good) return; applyState(w, this.good); while (w.tick < to) this.one(copy(this.hist.get(w.tick + 1) ?? noStick())); w.events.length = 0; return; }
+    this.seen = h.tick; this.lastHeard = now; if (!this.ready) { this.ready = true; to = h.tick + 14; }
     else { // steer the clock so inputs land just before they are needed
       this.margins.push(h.margin); if (this.margins.length > 20) this.margins.shift(); const low = Math.min(...this.margins), off = low - 2; if (h.margin < 0 && this.margins.length > 4) this.target = Math.min(16, this.target + .5); this.rate = 1 + Math.max(-.06, Math.min(.12, (this.target - 3 - off) * .012));
       if (h.margin < -6 || to - h.tick > 90 || to < h.tick) { to = h.tick + Math.max(6, Math.min(60, to - h.tick - h.margin + this.target)); this.margins.length = 0; }

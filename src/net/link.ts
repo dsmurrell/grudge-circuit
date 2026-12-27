@@ -33,14 +33,14 @@ export async function openRoom(code: string, onWire: (w: Wire) => void, onTroubl
   if (local()) { const ch = new BroadcastChannel(PRE + code); ch.addEventListener('message', e => { const m = e.data; if (m.k === 'knock') { onWire(new LocalWire(m.from, ch, m.from, 'host')); ch.postMessage({ k: 'in', to: m.from, from: 'host' }); } }); return { code, close: () => setTimeout(() => ch.close(), 100) }; }
   const p = await peer(PRE + code); let shut = false;
   return new Promise((ok, no) => {
-    let up = false; p.on('open', () => { up = true; ok({ code, close: () => { shut = true; setTimeout(() => p.destroy(), 300); } }); }); p.on('connection', c => c.on('open', () => onWire(new PeerWire(c.peer, c))));
-    p.on('disconnected', () => { if (!shut && up) setTimeout(() => { if (!shut && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); }); p.on('error', e => { const t = trouble(e.type); if (!up) { p.destroy(); no(t); } else if (t !== 'offline' && t !== 'no-room') onTrouble(t); });
+    let up = false; const slow = setTimeout(() => { if (!up) { p.destroy(); no('offline'); } }, 15000); p.on('open', () => { clearTimeout(slow); if (up) return; up = true; ok({ code, close: () => { shut = true; setTimeout(() => p.destroy(), 300); } }); }); p.on('connection', c => c.on('open', () => onWire(new PeerWire(c.peer, c))));
+    p.on('disconnected', () => { if (!shut && up) setTimeout(() => { if (!shut && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); }); p.on('error', e => { const t = trouble(e.type); if (!up) { clearTimeout(slow); p.destroy(); no(t); } else if (t !== 'offline' && t !== 'no-room') onTrouble(t); });
   });
 }
 export async function joinRoom(code: string): Promise<Wire> {
   if (local()) { const ch = new BroadcastChannel(PRE + code), me = newCode(); return new Promise((ok, no) => { const t = setTimeout(() => { ch.close(); no('no-room'); }, 3000); ch.addEventListener('message', function f(e) { if (e.data.k === 'in' && e.data.to === me) { clearTimeout(t); ch.removeEventListener('message', f); ok(new LocalWire('host', ch, 'host', me)); } }); ch.postMessage({ k: 'knock', from: me }); }); }
   const p = await peer(); return new Promise((ok, no) => {
-    let done = false; const fail = (t: Trouble) => { if (done) return; done = true; clearTimeout(limit); p.destroy(); no(t); }; const limit = setTimeout(() => fail('blocked'), 20000); p.on('error', e => fail(trouble(e.type)));
-    p.on('open', () => { const c = p.connect(PRE + code, { reliable: true, serialization: 'json' }); c.on('open', () => { if (done) return; done = true; clearTimeout(limit); const w = new PeerWire('host', c), shut = w.close.bind(w); w.close = () => { shut(); setTimeout(() => p.destroy(), 400); }; ok(w); }); });
+    let done = false, met = false; const fail = (t: Trouble) => { if (done) return; done = true; clearTimeout(limit); p.destroy(); no(t); }; const limit = setTimeout(() => fail(met ? 'blocked' : 'offline'), 20000); p.on('error', e => fail(trouble(e.type)));
+    p.on('open', () => { if (met) return; met = true; const c = p.connect(PRE + code, { reliable: true, serialization: 'json' }); c.on('open', () => { if (done) return; done = true; clearTimeout(limit); const w = new PeerWire('host', c), shut = w.close.bind(w); w.close = () => { shut(); setTimeout(() => p.destroy(), 400); }; ok(w); }); });
   });
 }
