@@ -2,12 +2,13 @@ import { clamp, damp, lerp, mulberry, wrapPi, type Rng } from './math';
 import { Track, type Proj, type PickupKind } from './track';
 import { carById, GUNS, SPECIALS, REARS, type Loadout, type CarSpec } from './data';
 import { AIDriver, type Personality } from './ai';
+export type { Personality };
 
 export const DT = 1 / 120;
 const G = 26;
 export type Mode = 'race' | 'elimination' | 'hunt' | 'duel';
-export interface Entrant { id: string; name: string; loadout: Loadout; ai?: Personality; colour?: number }
-export interface RaceConfig { track: Track; laps: number; mode: Mode; entrants: Entrant[]; seed: number; wet?: number; grudges?: Record<string, number>; difficulty?: number }
+export interface Entrant { id: string; name: string; loadout: Loadout; ai?: Personality; human?: boolean; hp?: number /* starting hull, 0..1 */; rigged?: boolean /* sabotaged */ }
+export interface RaceConfig { track: Track; laps: number; mode: Mode; entrants: Entrant[]; seed: number; wet?: number; grudges?: Record<string, number>; difficulty?: number; cashMul?: number; time?: number /* hunt: seconds */ }
 export interface Controls { steer: number; gas: number; brake: number; hand: boolean; nitro: boolean; fire: boolean; special: boolean; rear: boolean }
 export const noInput = (): Controls => ({ steer: 0, gas: 0, brake: 0, hand: false, nitro: false, fire: false, special: false, rear: false });
 
@@ -40,14 +41,14 @@ export class Car {
   // scoring
   kills = 0; deaths = 0; cash = 0; dealt = 0; styleCash = 0; pickups = 0; driftTotal = 0; airTotal = 0; topV = 0; hitBy = new Map<number, number>(); lastHitBy = -1; lastHitT = -99; nearT = 0; wallHits = 0; ramming = 0;
   ai?: AIDriver; spec: CarSpec; top: number; accel: number; grip: number; mass: number;
-  vf = 0; vl = 0;
+  vf = 0; vl = 0; human = false; shots = 0;
   constructor(public i: number, public ent: Entrant) {
     const s = this.spec = carById(ent.loadout.car), l = ent.loadout;
     this.top = s.top * (1 + l.engine * 0.03); this.accel = s.accel * (1 + l.engine * 0.08);
     this.grip = s.grip * (1 + l.tyres * 0.06); this.maxHp = s.hp * (1 + l.armour * 0.17); this.mass = s.mass * (1 + l.armour * 0.04);
     this.hp = this.maxHp; const g = GUNS[l.gun];
     this.ammo = this.maxAmmo = Math.round(g.ammo * (1 + l.gunLv * 0.25)); this.sAmmo = this.sMax = l.special === 'none' ? 0 : SPECIALS[l.special].ammo + l.specialLv; this.rAmmo = this.rMax = l.rear === 'none' ? 0 : REARS[l.rear].ammo + l.rearLv;
-    if (l.overcharge) this.nitro = 1;
+    this.human = ent.human ?? !ent.ai; if (l.overcharge) { this.nitro = 1; this.accel *= 1.04; } if (ent.rigged) { this.grip *= .92; this.top *= .96; } this.hp = this.maxHp * clamp(ent.hp ?? 1, .4, 1) * (ent.rigged ? .55 : 1);
   }
   get fx() { return Math.sin(this.h); } get fz() { return Math.cos(this.h); }
   get speed() { return Math.hypot(this.vx, this.vz); }
@@ -74,6 +75,8 @@ export class World {
     const p = this.track.point(s, lat); c.x = c.px = p.x; c.z = c.pz = p.z; c.y = c.py = p.y; c.h = c.ph = p.h; c.vx = c.vz = c.vy = c.yaw = c.spin = 0; c.drifting = false;
     this.track.project(c.x, c.z, this.track.idx(s), c.proj); c.progress = c.progress ? c.progress : this.track.wrapS(s);
   }
+  /** Bounty hunt: seconds on the clock. */
+  get timeLeft() { return (this.cfg.time ?? 100) - this.raceTime; }
   emit(e: SimEvent) { this.events.push(e); }
 
   step() {
@@ -88,6 +91,7 @@ export class World {
     for (const c of this.cars) this.drive(c, dt);
     this.collideCars(); this.weapons(dt); this.projectiles(dt); this.pickups(dt); this.progress(dt); this.style(dt);
     if (this.started && this.cfg.mode === 'elimination') this.elimination(dt);
+    if (this.started && this.cfg.mode === 'hunt' && this.timeLeft <= 0 && !this.over) { for (const c of [...this.order]) if (!c.finished) this.finish(c); this.over = true; }
   }
 
   private drive(c: Car, dt: number) {
@@ -103,7 +107,7 @@ export class World {
     if (c.emp > 0) gas = 0;
     let vf = c.vx * fx + c.vz * fz, vl = c.vx * rx + c.vz * rz; const sp = Math.abs(vf);
     // --- steering: quick to respond, quicker to centre, and calmer at speed
-    const target = c.finished && !c.ai ? 0 : clamp(I.steer, -1, 1); const rate = Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 15 : 8.5;
+    const target = c.finished && c.human && !c.ai ? 0 : clamp(I.steer, -1, 1); const rate = Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 15 : 8.5;
     c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
     // --- surface
     const off = Math.abs(c.proj.lat) > this.track.hw[c.proj.i]; c.offroad = off;
@@ -254,7 +258,7 @@ export class World {
   }
   damage(c: Car, d: number, by: number, kind: string, x: number, z: number, nx: number, nz: number) {
     if (!c.alive || c.out || c.finished || c.ghost > 0 || d <= 0 || !this.started) return;
-    d *= kind === 'bullet' ? 0.62 : 0.8; d *= (c.ai ? 1 : this.cfg.difficulty === 0 ? 0.6 : 0.9); c.hp -= d;
+    d *= kind === 'bullet' ? 0.62 : 0.8; if (by >= 0 && by !== c.i && this.cars[by].human) d *= 1.3; d *= (!c.human ? 1 : this.cfg.difficulty === 0 ? 0.6 : 0.9); c.hp -= d;
     if (by >= 0 && by !== c.i) {
       const a = this.cars[by]; a.dealt += d; c.lastHitBy = by; c.lastHitT = this.time; c.hitBy.set(by, (c.hitBy.get(by) ?? 0) + d); c.ai?.provoked(by, d);
     }
@@ -264,12 +268,12 @@ export class World {
   wreck(c: Car, by: number) {
     c.hp = 0; c.alive = false; c.deadT = 2.3; c.deaths++; c.burn = 0; c.drifting = false; c.nitroOn = false; c.firing = false; c.vy = Math.max(c.vy, 0) + 7.5; c.ground = false; c.airT = 0; c.spin = (this.rnd() - 0.5) * 9;
     this.emit({ t: 'wreck', car: c.i, by, x: c.x, y: c.y, z: c.z });
-    if (by >= 0 && by !== c.i) { const k = this.cars[by]; k.kills++; const lead = c.place === 1 ? 2 : 1; k.cash += 150 * lead; k.nitro = Math.min(1, k.nitro + 0.35); this.emit({ t: 'style', car: by, kind: lead > 1 ? 'leader wrecked' : 'wreck', cash: 150 * lead }); }
+    if (by >= 0 && by !== c.i) { const k = this.cars[by]; k.kills++; const lead = c.place === 1 ? 2 : 1; const pay = Math.round(150 * lead * (this.cfg.cashMul ?? 1) / 10) * 10; k.cash += pay; k.nitro = Math.min(1, k.nitro + 0.35); this.emit({ t: 'style', car: by, kind: lead > 1 ? 'leader wrecked' : 'wreck', cash: pay }); }
     if (this.cfg.mode === 'duel') { c.deadT = 3; }
     this.explode(c.x, c.y + 0.6, c.z, 7, 14, by >= 0 ? by : c.i, 'car', c.i);
   }
   private respawn(c: Car) {
-    const lat = clamp(this.track.line[c.proj.i], -5, 5), keep = c.progress; this.place(c, c.proj.s, lat); c.progress = keep; c.alive = true; c.hp = c.maxHp * 0.6; c.ghost = 2.2; const v = 17; c.vx = Math.sin(c.h) * v; c.vz = Math.cos(c.h) * v; c.ground = true; c.groundY = c.y; c.groundVy = 0; c.slick = c.emp = 0; this.emit({ t: 'respawn', car: c.i });
+    const lat = clamp(this.track.line[c.proj.i], -5, 5), keep = c.progress; this.place(c, c.proj.s, lat); c.progress = keep; c.alive = true; c.hp = c.maxHp * (this.cfg.mode === 'hunt' ? 1 : 0.6); if (this.cfg.mode === 'hunt') { c.ammo = c.maxAmmo; c.sAmmo = Math.max(c.sAmmo, 1); } c.ghost = 2.2; const v = 17; c.vx = Math.sin(c.h) * v; c.vz = Math.cos(c.h) * v; c.ground = true; c.groundY = c.y; c.groundVy = 0; c.slick = c.emp = 0; this.emit({ t: 'respawn', car: c.i });
   }
   /** Put a stuck or lost car back on the road, facing the right way. */
   reset(c: Car) {
@@ -294,7 +298,7 @@ export class World {
       const pull = c.in.fire && ok; c.firing = pull && c.ammo > 0; c.gunHeat = clamp(c.gunHeat + (pull ? dt / (g.spin ?? 0.15) : -dt * 1.6), 0, 1);
       if (pull && c.ammo <= 0 && c.gunT <= 0) { c.gunT = 0.35; this.emit({ t: 'dry', car: c.i }); }
       if (c.firing && c.gunT <= 0 && (!g.spin || c.gunHeat > 0.65)) {
-        c.gunT = 1 / g.rate; c.ammo--; const dmg = g.dmg * (1 + L.gunLv * 0.2); const sx = c.x + c.fx * c.spec.len * 0.45, sz = c.z + c.fz * c.spec.len * 0.45, sy = c.y + 0.85;
+        c.gunT = 1 / g.rate; c.ammo--; c.shots++; const dmg = g.dmg * (1 + L.gunLv * 0.2); const sx = c.x + c.fx * c.spec.len * 0.45, sz = c.z + c.fz * c.spec.len * 0.45, sy = c.y + 0.85;
         const hitCar = (o: Car, d: number) => { const dd = Math.hypot(o.x - c.x, o.z - c.z); const nx = (o.x - c.x) / dd, nz = (o.z - c.z) / dd; o.vx += nx * g.knock / o.mass; o.vz += nz * g.knock / o.mass; if (g.knock > 1) { const side = Math.sign(-(o.x - c.x) * c.fz + (o.z - c.z) * c.fx) || 1; o.spin += -side * g.knock * 0.42; o.ramming = 1; } this.damage(o, d, c.i, 'bullet', o.x - nx * 1.2 + (this.rnd() - 0.5) * 1.2, o.z - nz * 1.2 + (this.rnd() - 0.5) * 1.2, nx, nz); };
         if (g.pierce) {
           let any = -1; for (const o of this.cars) { if (o === c || !o.alive || o.out) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * c.fx + dz * c.fz, l = Math.abs(-dx * c.fz + dz * c.fx); if (f > 1 && f < g.range && l < 1.5 + f * g.cone) { hitCar(o, dmg); any = o.i; } }
@@ -319,7 +323,7 @@ export class World {
     const L = c.ent.loadout;
     if (L.special === 'hornet') { c.sAmmo--; c.sT = 0.55; const t = this.aim(c, 95, 0.3, 3); const id = this.nid++; this.rockets.push({ id, x: c.x + c.fx * 2.4, y: c.y + 0.9, z: c.z + c.fz * 2.4, h: c.h, v: Math.max(40, c.vf + 20), life: 2.6, by: c.i, target: t ? t.i : -1, hint: c.proj.i, dmg: 34 + L.specialLv * 7 }); this.emit({ t: 'rocket', car: c.i, id }); }
     else if (L.special === 'blackout') { c.sAmmo--; c.sT = 1.5; const r = 24 + L.specialLv * 4; this.emit({ t: 'emp', car: c.i, r, x: c.x, y: c.y, z: c.z }); for (const o of this.cars) if (o !== c && o.alive && !o.out && Math.hypot(o.x - c.x, o.z - c.z) < r) { o.emp = 1.5 + L.specialLv * 0.25; o.nitroOn = false; this.damage(o, 6, c.i, 'emp', o.x, o.z, 0, 0); } }
-    else if (L.special === 'gaff') { const o = this.aim(c, 58, 0.22, 2.5); if (!o) { if (!c.ai) { c.sT = 0.3; this.emit({ t: 'dry', car: c.i }); } return; } c.sAmmo--; c.sT = 2.2; c.hookT = 1.5; c.hookOn = o.i; this.damage(o, 8, c.i, 'gaff', o.x, o.z, c.fx, c.fz); this.emit({ t: 'gaff', car: c.i, target: o.i, x: o.x, y: o.y, z: o.z }); }
+    else if (L.special === 'gaff') { const o = this.aim(c, 58, 0.22, 2.5); if (!o) { if (c.human) { c.sT = 0.3; this.emit({ t: 'dry', car: c.i }); } return; } c.sAmmo--; c.sT = 2.2; c.hookT = 1.5; c.hookOn = o.i; this.damage(o, 8, c.i, 'gaff', o.x, o.z, c.fx, c.fz); this.emit({ t: 'gaff', car: c.i, target: o.i, x: o.x, y: o.y, z: o.z }); }
   }
   private rear(c: Car) {
     const L = c.ent.loadout, bx = c.x - c.fx * (c.spec.len / 2 + 1.1), bz = c.z - c.fz * (c.spec.len / 2 + 1.1); c.rAmmo--; c.rT = 0.6; this.emit({ t: 'drop', car: c.i, kind: L.rear });
@@ -352,20 +356,20 @@ export class World {
     for (const p of this.track.pickups) {
       if (!p.alive) { p.t -= dt; if (p.t <= 0) p.alive = true; continue; }
       for (const c of this.cars) { if (!c.alive || c.out || c.finished || Math.abs(c.y - p.y) > 2.2) continue; const dx = c.x - p.x, dz = c.z - p.z; if (dx * dx + dz * dz > 5.8) continue;
-        p.alive = false; p.t = 9; c.pickups++; const back = this.cars.length > 1 ? (c.place - 1) / (this.cars.length - 1) : 0; let value = 0; // visible catch-up: scraps are richer at the back
-        if (p.kind === 'cash') { value = Math.round((30 + 50 * back) / 5) * 5; c.cash += value; } else if (p.kind === 'ammo') { c.ammo = Math.min(c.maxAmmo, c.ammo + Math.ceil(c.maxAmmo * (0.35 + 0.3 * back))); if (c.sAmmo < c.sMax) c.sAmmo++; if (c.rAmmo < c.rMax) c.rAmmo++; }
+        p.alive = false; p.t = this.cfg.mode === 'hunt' ? 5 : 9; c.pickups++; const back = this.cars.length > 1 ? (c.place - 1) / (this.cars.length - 1) : 0; let value = 0; // visible catch-up: scraps are richer at the back
+        if (p.kind === 'cash') { value = Math.round((30 + 50 * back) * (this.cfg.cashMul ?? 1) / 5) * 5; c.cash += value; } else if (p.kind === 'ammo') { c.ammo = Math.min(c.maxAmmo, c.ammo + Math.ceil(c.maxAmmo * (0.35 + 0.3 * back))); if (c.sAmmo < c.sMax) c.sAmmo++; if (c.rAmmo < c.rMax) c.rAmmo++; }
         else if (p.kind === 'nitro') c.nitro = Math.min(1, c.nitro + 0.4 + 0.25 * back); else { value = Math.round(c.maxHp * (0.2 + 0.15 * back)); c.hp = Math.min(c.maxHp, c.hp + value); }
         this.emit({ t: 'pickup', car: c.i, kind: p.kind, value, x: p.x, y: p.y, z: p.z }); break; }
     }
   }
-  addStyle(c: Car, kind: string, cash: number) { if (c.finished || !this.started) return; c.styleCash += cash; c.cash += cash; this.emit({ t: 'style', car: c.i, kind, cash }); }
+  addStyle(c: Car, kind: string, cash: number) { if (c.finished || !this.started) return; cash = Math.round(cash * (this.cfg.cashMul ?? 1) / 5) * 5; c.styleCash += cash; c.cash += cash; this.emit({ t: 'style', car: c.i, kind, cash }); }
   private style(dt: number) {
     for (const c of this.cars) {
       if (!c.alive || c.out) continue; // slipstream
       let dr = 0; for (const o of this.cars) { if (o === c || !o.alive || o.out) continue; const dx = o.x - c.x, dz = o.z - c.z, f = dx * c.fx + dz * c.fz, l = Math.abs(-dx * c.fz + dz * c.fx); if (f > 3 && f < 24 && l < 1.6 + f * 0.05 && o.vf > 18 && c.vf > 18) dr = Math.max(dr, 1 - f / 30);
-        if (!c.ai && c.nearT <= 0 && Math.abs(f) < 2 && l > 2.1 && l < 3 && c.vf - (o.vx * c.fx + o.vz * c.fz) > 11) { c.nearT = 2; c.nitro = Math.min(1, c.nitro + 0.08); this.addStyle(c, 'near miss', 25); } }
+        if (c.human && c.nearT <= 0 && Math.abs(f) < 2 && l > 2.1 && l < 3 && c.vf - (o.vx * c.fx + o.vz * c.fz) > 11) { c.nearT = 2; c.nitro = Math.min(1, c.nitro + 0.08); this.addStyle(c, 'near miss', 25); } }
       c.nearT -= dt; c.draft = lerp(c.draft, dr, damp(dr > c.draft ? 3 : 2, dt)); if (c.draft > 0.3) c.nitro = Math.min(1, c.nitro + dt * 0.035);
-      if (!c.ai) { if (c.drifting && Math.abs(c.slip) > 0.16) c.driftRun += dt; else if (!c.drifting && c.driftRun > 0) { if (c.driftRun > 1.1) this.addStyle(c, 'drift', Math.round(c.driftRun * 3) * 10); c.driftRun = 0; } }
+      if (c.human) { if (c.drifting && Math.abs(c.slip) > 0.16) c.driftRun += dt; else if (!c.drifting && c.driftRun > 0) { if (c.driftRun > 1.1) this.addStyle(c, 'drift', Math.round(c.driftRun * 3) * 10); c.driftRun = 0; } }
     }
   }
   private progress(dt: number) {
@@ -375,16 +379,16 @@ export class World {
       const along = c.vx * this.track.tx[c.proj.i] + c.vz * this.track.tz[c.proj.i]; c.wrongT = along < -3 && c.alive ? c.wrongT + dt : 0;
       const lap = Math.floor(c.progress / L); if (lap > c.lap && !c.finished) {
         c.lap = lap; c.lastLap = this.raceTime - c.lapStart; c.lapStart = this.raceTime; const best = c.lastLap < c.bestLap; if (best) c.bestLap = c.lastLap; this.emit({ t: 'lap', car: c.i, lap, time: c.lastLap, best });
-        if (lap >= this.cfg.laps && this.cfg.mode !== 'elimination') this.finish(c);
+        if (lap >= this.cfg.laps && (this.cfg.mode === 'race' || this.cfg.mode === 'duel')) this.finish(c);
       }
     }
     this.rank();
-    const player = this.cars.find(c => !c.ai); if (!this.over && this.started) { const live = this.cars.filter(c => !c.out && !c.finished); if ((player && (player.finished || player.out)) || live.length === 0) this.over = true; if (!player && live.length === 0) this.over = true; }
+    const player = this.cars.find(c => c.human); if (!this.over && this.started) { const live = this.cars.filter(c => !c.out && !c.finished); if ((player && (player.finished || player.out)) || live.length === 0) this.over = true; if (!player && live.length === 0) this.over = true; }
   }
   private finish(c: Car) { c.finished = ++this.finishers; c.finishTime = this.raceTime; c.place = c.finished; this.emit({ t: 'finish', car: c.i, place: c.finished }); }
   private rank() {
-    const key = (c: Car) => c.finished ? 1e9 - c.finished : c.out ? -1e6 + c.outOrder : c.progress; this.order.sort((a, b) => key(b) - key(a));
-    this.order.forEach((c, i) => { const p = i + 1; if (p !== c.place) { if (p < c.place && !c.ai && this.raceTime > 3) this.emit({ t: 'overtake', car: c.i, place: p }); c.place = p; } });
+    const key = (c: Car) => c.finished ? 1e9 - c.finished : c.out ? -1e6 + c.outOrder : this.cfg.mode === 'hunt' ? c.kills * 1e5 + c.dealt * 10 - c.deaths : c.progress; this.order.sort((a, b) => key(b) - key(a));
+    this.order.forEach((c, i) => { const p = i + 1; if (p !== c.place) { if (p < c.place && c.human && this.raceTime > 3) this.emit({ t: 'overtake', car: c.i, place: p }); c.place = p; } });
   }
   private elimination(dt: number) {
     this.elimT -= dt; if (this.elimT > 0) return; this.elimT = this.elimEvery; const live = this.order.filter(c => !c.out && !c.finished); if (live.length <= 1) return; const c = live[live.length - 1];

@@ -1,0 +1,4 @@
+// lap time alone on track by skill and by kit
+import { TRACKS } from '../src/sim/tracks'; import { Track } from '../src/sim/track'; import { World } from '../src/sim/world'; import { STOCK, CARS } from '../src/sim/data';
+const run = (t: any, car: number, kit: number, skill: number) => { const w = new World({ track: new Track(t), laps: 3, mode: 'race', entrants: [{ id: 'a', name: 'a', loadout: { ...STOCK(CARS[car].id), engine: kit, tyres: kit }, ai: { skill, aggression: .3, caution: .5, dirty: .3 } }], seed: 3 }); while (!w.over && w.time < 250) { w.step(); w.events.length = 0; } return w.cars[0].finishTime; };
+for (const t of TRACKS) console.log(t.id.padEnd(14), 'skill', [.2, .4, .6, .8, 1].map(s => run(t, 1, 1, s).toFixed(1)).join(' '), '| kit', [0, 1, 2, 3, 4].map(k => run(t, 1, k, .7).toFixed(1)).join(' '), '| car', [0, 1, 2, 3, 4, 5, 6].map(c => run(t, c, 1, .7).toFixed(1)).join(' '));

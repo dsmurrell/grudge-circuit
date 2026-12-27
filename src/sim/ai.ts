@@ -6,7 +6,7 @@ export interface Personality { skill: number; /* 0..1 */ aggression: number; cau
 /** Drives with exactly the controls the player has. No speed cheats. */
 export class AIDriver {
   rnd: Rng; off = 0; offT = 0; grudge = new Map<number, number>(); stuck = 0; rev = 0; hold = 0; mistake = 0; mistakeT = 4; targetLat = 0; aimed: Car | null = null; react = 0; wantDrift = 0; burst = 0;
-  constructor(public c: Car, public p: Personality, public w: World, seed: number) { this.rnd = mulberry(seed); this.off = (this.rnd() - 0.5) * 3; this.mistakeT = 3 + this.rnd() * 8; const g = w.cfg.grudges?.[c.ent.id]; if (g) this.grudge.set(0, g); }
+  constructor(public c: Car, public p: Personality, public w: World, seed: number) { this.rnd = mulberry(seed); this.off = (this.rnd() - 0.5) * 3; this.mistakeT = 3 + this.rnd() * 8; const g = w.cfg.grudges?.[c.ent.id]; if (g) { const h = w.cfg.entrants.findIndex(e => e.human ?? !e.ai); if (h >= 0) this.grudge.set(h, g); } }
   provoked(by: number, d: number) { const g = this.grudge.get(by) ?? 0, n = Math.min(100, g + d * 1.6); if (g < 40 && n >= 40) this.w.emit({ t: 'grudge', car: this.c.i, on: by }); this.grudge.set(by, n); }
   think(dt: number) {
     const c = this.c, w = this.w, t = w.track, I = c.in, p = this.p; for (const [k, v] of this.grudge) this.grudge.set(k, v - dt * 0.8);
@@ -33,10 +33,10 @@ export class AIDriver {
     const is = t.island(li * t.ds) ?? t.island(li * t.ds + 14); if (is) { const side = c.proj.lat >= is.lat ? 1 : -1; const near = t.island(c.proj.s + 8); const s2 = near ? side : (t.line[li] >= is.lat ? 1 : -1); if ((lat - is.lat) * s2 < is.hw + 1.9) lat = is.lat + s2 * (is.hw + 1.9); }
     const edge = t.hw[li] - 1.1; lat = clamp(lat, -edge, edge); this.targetLat = lat;
     // --- speed: brake for what is coming
-    const grip = c.grip * c.surface * lerp(0.5, 0.99, p.skill) * (this.mistake > 0 ? 1.25 : 1), dec = c.spec.brake * 0.72; let vmax = 999;
+    const grip = c.grip * c.surface * lerp(0.34, 1.02, p.skill) * (this.mistake > 0 ? 1.25 : 1), dec = c.spec.brake * 0.72; let vmax = 999;
     for (let k = 0; k < 34; k++) { const j = (i + k * 2) % n, d = Math.max(0, (k * 2 - 1) * t.ds), vc = t.vline[j] * Math.sqrt(grip); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * dec * d)); }
     vmax *= slow; const err = this.steerTo(lat, look);
-    I.gas = v < vmax ? clamp((vmax - v) * 0.8, 0.25, 1) : 0; I.brake = v > vmax + 1.2 ? clamp((v - vmax) * 0.22, 0.15, 1) : 0; if (Math.abs(err) > 0.5 && v > 16) { I.gas = 0; I.brake = Math.max(I.brake, 0.6); }
+    I.gas = v < vmax ? clamp((vmax - v) * 0.8, 0.25, lerp(0.84, 1, Math.min(1, p.skill * 1.15))) : 0; I.brake = v > vmax + 1.2 ? clamp((v - vmax) * 0.22, 0.15, 1) : 0; if (Math.abs(err) > 0.5 && v > 16) { I.gas = 0; I.brake = Math.max(I.brake, 0.6); }
     // a flourish: skilled drivers slide the tight ones
     if (p.skill > 0.55 && v > 20 && Math.abs(t.curv[(i + 6) % n]) > 0.026 && v > vmax * 0.97 && Math.abs(err) > 0.12 && !c.offroad) this.wantDrift = 0.35; if (this.wantDrift > 0) { this.wantDrift -= dt; I.hand = !c.drifting || c.driftT < 0.25; }
     let straight = true; for (let k = 0; k < 22; k += 3) if (Math.abs(t.curv[(i + k) % n]) > 0.009) straight = false; this.hold -= dt;

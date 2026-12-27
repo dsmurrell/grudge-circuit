@@ -6,12 +6,12 @@ export interface CarSpec {
 /** top in m/s, accel/brake/grip in m/s². HUD multiplies speed ×4.4 for km/h drama. */
 export const CARS: CarSpec[] = [
   { id: 'gutterball', name: 'Gutterball', blurb: 'Was a hatchback. Is now a decision.', price: 0, tier: 0, mass: 1.0, top: 39, accel: 15, brake: 34, grip: 27, turn: 2.35, hp: 100, len: 3.9, wid: 1.85, engine: 'flat4' },
-  { id: 'jackknife', name: 'Jackknife', blurb: 'Light, twitchy, slides if you look at it funny.', price: 4200, tier: 1, mass: 0.95, top: 42.5, accel: 18, brake: 37, grip: 29, turn: 2.6, hp: 105, len: 4.2, wid: 1.85, engine: 'rotary' },
-  { id: 'bricklayer', name: 'Bricklayer', blurb: 'Pickup truck. Picks up other cars, mostly on the bonnet.', price: 7800, tier: 1, mass: 1.6, top: 42, accel: 16.5, brake: 34, grip: 28, turn: 2.25, hp: 170, len: 4.9, wid: 2.1, engine: 'diesel' },
-  { id: 'widowmaker', name: 'Widowmaker', blurb: 'All engine. The steering wheel is a courtesy.', price: 14500, tier: 2, mass: 1.25, top: 47.5, accel: 20.5, brake: 37, grip: 29.5, turn: 2.35, hp: 135, len: 4.8, wid: 2.0, engine: 'v8' },
-  { id: 'switchblade', name: 'Switchblade', blurb: 'Wedge-shaped. So is the hole it leaves.', price: 26000, tier: 3, mass: 1.1, top: 50.5, accel: 23, brake: 42, grip: 33.5, turn: 2.6, hp: 130, len: 4.5, wid: 2.05, engine: 'v6' },
-  { id: 'undertaker', name: 'Undertaker', blurb: 'A hearse with ambitions. Plenty of room in the back.', price: 41000, tier: 4, mass: 1.75, top: 50.5, accel: 22, brake: 39, grip: 32, turn: 2.4, hp: 215, len: 5.3, wid: 2.1, engine: 'v8' },
-  { id: 'last-word', name: 'Last Word', blurb: 'Nobody has ever described it. They all say the same thing: "red lights, going away."', price: 68000, tier: 5, mass: 1.3, top: 55, accel: 26.5, brake: 46, grip: 37, turn: 2.7, hp: 175, len: 4.7, wid: 2.1, engine: 'v12' },
+  { id: 'jackknife', name: 'Jackknife', blurb: 'Light, twitchy, slides if you look at it funny.', price: 3200, tier: 1, mass: 0.95, top: 42.5, accel: 18, brake: 37, grip: 29, turn: 2.6, hp: 105, len: 4.2, wid: 1.85, engine: 'rotary' },
+  { id: 'bricklayer', name: 'Bricklayer', blurb: 'Pickup truck. Picks up other cars, mostly on the bonnet.', price: 5800, tier: 1, mass: 1.6, top: 42, accel: 16.5, brake: 34, grip: 28, turn: 2.25, hp: 170, len: 4.9, wid: 2.1, engine: 'diesel' },
+  { id: 'widowmaker', name: 'Widowmaker', blurb: 'All engine. The steering wheel is a courtesy.', price: 10500, tier: 2, mass: 1.25, top: 47.5, accel: 20.5, brake: 37, grip: 29.5, turn: 2.35, hp: 135, len: 4.8, wid: 2.0, engine: 'v8' },
+  { id: 'switchblade', name: 'Switchblade', blurb: 'Wedge-shaped. So is the hole it leaves.', price: 18500, tier: 3, mass: 1.1, top: 50.5, accel: 23, brake: 42, grip: 33.5, turn: 2.6, hp: 130, len: 4.5, wid: 2.05, engine: 'v6' },
+  { id: 'undertaker', name: 'Undertaker', blurb: 'A hearse with ambitions. Plenty of room in the back.', price: 29000, tier: 4, mass: 1.75, top: 50.5, accel: 22, brake: 39, grip: 32, turn: 2.4, hp: 215, len: 5.3, wid: 2.1, engine: 'v8' },
+  { id: 'last-word', name: 'Last Word', blurb: 'Nobody has ever described it. They all say the same thing: "red lights, going away."', price: 46000, tier: 5, mass: 1.3, top: 55, accel: 26.5, brake: 46, grip: 37, turn: 2.7, hp: 175, len: 4.7, wid: 2.1, engine: 'v12' },
 ];
 export const carById = (id: string) => CARS.find(c => c.id === id)!;
 
