@@ -102,9 +102,12 @@ export function rivalEntrant(r: Rival, tier: number, difficulty: number, night =
   return { id: r.id, name: r.name, loadout: { ...STOCK(CARS[car].id), engine: kit, tyres: kit, armour: Math.max(0, kit - (tier === 0 ? 1 : 0)), gun: tier === 0 && r.gun > 1 ? 'stitcher' : RIVAL_GUN[r.gun], gunLv: Math.max(0, tier - 1), special: armed ? RIVAL_SP[r.sp] : 'none', specialLv: Math.max(0, tier - 2), rear: armed || r.rear === 1 ? RIVAL_REAR[r.rear] : 'none', rearLv: Math.max(0, tier - 2), paint: r.paint, spikes: r.p.dirty > .72 && tier > 1 },
     ai: { ...r.p, skill: clamp(r.p.skill * .8 + .08 + SKILL[difficulty] + [-.2, -.13, -.04, .02][tier] - Math.max(0, .12 - night * .03), .08, 1), aggression: clamp(r.p.aggression * [.4, .75, .95, 1][tier] + (difficulty - 1) * .12, 0, 1) } };
 }
+/** The champion is tuned for a close fight: hard, but a good keyboard driver wins some of them. */
+export const TITLE = { skill: [.1, .26, .4], aggro: [.5, .75, .95] };
 export function raceConfig(c: Career, o: Offer): { cfg: RaceConfig; me: number } {
   const seed = hashStr(`${c.seed}:${o.id}:race`), rk = ladder(c), field = [...o.field].sort((a, b) => rk.findIndex(x => x.id === b) - rk.findIndex(x => x.id === a));
   const ents: Entrant[] = field.map(id => ({ ...rivalEntrant(rivalById(id), o.tier, c.difficulty, c.night), rigged: c.market.rig === id })); const you: Entrant = { id: 'you', name: c.name, loadout: loadoutOf(c), human: true, hp: c.cars[c.car].hp };
+  if (o.final) { const m = ents[0]; m.ai = { ...m.ai!, skill: TITLE.skill[c.difficulty], aggression: TITLE.aggro[c.difficulty] }; }
   const at = o.mode === 'duel' ? 0 : Math.min(ents.length, 2); ents.splice(at, 0, you); // grid slot 0 is the front row
   return { cfg: { track: new Track(trackById(o.track), o.rev), laps: o.laps, mode: o.mode, entrants: ents, seed, wet: o.wet, difficulty: c.difficulty, cashMul: TIERS[o.tier].mul ** .62, time: 100, grudges: Object.fromEntries(field.map(id => [id, c.rivals[id].grudge])) }, me: at };
 }

@@ -4,3 +4,4 @@ dist
 audio-src
 shots
 *.log
+__pycache__
