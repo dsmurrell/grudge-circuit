@@ -5,6 +5,7 @@ import { AIDriver, type Personality } from './ai';
 export type { Personality };
 
 export const DT = 1 / 120;
+export const TUNE = { align: 2.8, dyaw: 1.1, lean: 0.5, hold: 0.86 };
 const G = 26;
 export type Mode = 'race' | 'elimination' | 'hunt' | 'duel';
 export interface Entrant { id: string; name: string; loadout: Loadout; ai?: Personality; human?: boolean; hp?: number /* starting hull, 0..1 */; rigged?: boolean /* sabotaged */ }
@@ -149,7 +150,7 @@ export class World {
     let want: number;
     if (c.drifting) {
       grip *= hand ? 0.9 : 1.02; // steer into the slide to hold it, away to catch it
-      want = -c.steer * maxYaw * 0.92 - beta * 1.55; // self-aligning towards the direction of travel
+      want = -c.steer * maxYaw * TUNE.dyaw - beta * TUNE.align; // self-aligning towards the direction of travel
     } else {
       const lim = Math.min(maxYaw, grip * 1.06 / vv, vv / 4.6); want = -c.steer * lim * (vf < -0.5 ? -1 : 1);
       if (brake > 0.3 && vf > 12) want *= 1.1; // trail braking tucks the nose in
@@ -163,7 +164,7 @@ export class World {
     if (c.ground) {
       const x = Math.abs(beta) / 0.105, curve = x < 1 ? Math.sin(x * Math.PI / 2) : lerp(1, 0.86, clamp((x - 1) / 4, 0, 1));
       const low = clamp(1 - sp / 7, 0, 1); let f = grip * Math.max(curve, low) * 1.02; const dv = Math.min(Math.abs(vl), f * dt); vl -= Math.sign(vl) * dv;
-      if (c.drifting && gas > 0.2 && c.slick <= 0) { const now = Math.hypot(vf, vl), lost = before + Math.max(0, a) * dt - now; if (lost > 0) { const k = 0.74 * lost / Math.max(now, 1); vf += vf * k; vl += vl * k; } }
+      if (c.drifting && gas > 0.2 && c.slick <= 0) { const now = Math.hypot(vf, vl), lost = before + Math.max(0, a) * dt - now; if (lost > 0) { const k = TUNE.hold * lost / Math.max(now, 1); vf += vf * k; vl += vl * k; } }
     }
     const nfx = Math.sin(c.h), nfz = Math.cos(c.h); // carry the velocity through using the old basis: that is what makes slip exist
     c.vx = fx * vf + rx * vl; c.vz = fz * vf + rz * vl;
@@ -175,6 +176,8 @@ export class World {
     c.stuckT = go && c.emp <= 0 && (c.speed < 4 && (I.gas > 0 || I.brake > 0)) ? c.stuckT + dt : Math.max(0, c.stuckT - dt * 3); if (c.stuckT > (c.ai ? 1.6 : 2.2)) this.reset(c);
     c.throttle = gas; c.braking = brake; this.gearbox(c, dt);
   }
+  /** Steering that would follow the road's own bend at this speed. Blended in for on/off controls so a tap is a correction, not a lurch. */
+  roadLean(c: Car): number { const t = this.track, v = Math.max(c.vf, 0); if (v < 8 || !c.ground || !c.alive) return 0; const i = c.proj.i, j = t.idx(c.proj.s + 3 + v * 0.16), a = Math.atan2(t.tx[i], t.tz[i]), b = Math.atan2(t.tx[j], t.tz[j]), off = wrapPi(c.h - a); if (Math.abs(off) > 0.9) return 0; const yaw = wrapPi(b - a) / (3 + v * 0.16) * v, lim = Math.min(c.spec.turn * 0.9, c.grip * 1.06 / v); return clamp(-yaw / lim, -1, 1) * clamp(1.3 - Math.abs(off) * 1.4, 0, 1); }
   private gearbox(c: Car, dt: number) {
     const gears = 5, q = clamp(Math.abs(c.vf) / (c.top * 1.02), 0, 1.3); let want = c.gear; const up = c.gear / gears, down = (c.gear - 1) / gears - 0.05;
     if (q > up && c.gear < gears) want++; else if (q < down && c.gear > 1) want--; c.gear = want;
@@ -258,7 +261,7 @@ export class World {
   }
   damage(c: Car, d: number, by: number, kind: string, x: number, z: number, nx: number, nz: number) {
     if (!c.alive || c.out || c.finished || c.ghost > 0 || d <= 0 || !this.started) return;
-    d *= kind === 'bullet' ? 0.62 : 0.8; if (by >= 0 && by !== c.i && this.cars[by].human) d *= 1.3; d *= (!c.human ? 1 : this.cfg.difficulty === 0 ? 0.6 : 0.9); c.hp -= d;
+    d *= kind === 'bullet' ? 0.62 : 0.8; if (by >= 0 && by !== c.i && this.cars[by].human) d *= 1.7; d *= (!c.human ? 1 : this.cfg.difficulty === 0 ? 0.6 : 0.9); c.hp -= d;
     if (by >= 0 && by !== c.i) {
       const a = this.cars[by]; a.dealt += d; c.lastHitBy = by; c.lastHitT = this.time; c.hitBy.set(by, (c.hitBy.get(by) ?? 0) + d); c.ai?.provoked(by, d);
     }

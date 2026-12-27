@@ -83,7 +83,7 @@ export function makeOffers(c: Career) {
   const tiers = [top, Math.max(0, top - (r() < .5 ? 0 : 1)), Math.max(0, top - 1)];
   for (let i = out.length; i < 3; i++) {
     const tier = tiers[i], T = TIERS[tier]; let mode: Mode = 'race'; if (c.night >= 2 && i === 1) mode = r() < .5 ? 'elimination' : 'hunt'; else if (c.night >= 4 && r() < .2) mode = r() < .5 ? 'elimination' : 'hunt'; if (c.night < 2) mode = 'race';
-    let pool = TRACKS.filter(t => t.tier <= tier && !used.has(t.id)); if (tier > 0) pool = [...pool, ...pool.filter(t => t.tier === tier)]; const t = c.night === 0 && i === 0 ? TRACKS[0] : pick(r, pool.length ? pool : TRACKS.filter(q => q.tier <= tier && !q.ramps?.length && !out.some(z => z.track === q.id && z.rev))); used.add(t.id);
+    let pool = TRACKS.filter(t => t.tier <= tier && !used.has(t.id)); if (tier > 0) pool = [...pool, ...pool.filter(t => t.tier === tier)]; if (!pool.length) pool = TRACKS.filter(q => q.tier <= tier && !q.ramps?.length && !out.some(z => z.track === q.id && z.rev)); if (!pool.length) pool = TRACKS.filter(q => q.tier <= tier); const t = c.night === 0 && i === 0 ? TRACKS[0] : pick(r, pool); used.add(t.id);
     const again = out.some(q => q.track === t.id); const rev = (again || (c.night >= 3 && r() < .4)) && !t.ramps?.length; const wet = t.biome === 'city' ? 1 : t.biome === 'docks' ? (r() < .5 ? .7 : .2) : t.biome === 'forest' ? (r() < .4 ? .5 : 0) : t.biome === 'foundry' ? .2 : 0;
     // rivals near this tier's part of the ladder; anybody nursing a grudge asks to be put in your race
     const mid = [13.5, 9.5, 5.5, 2.5][tier]; const w = L.map((x, k) => ({ id: x.id, w: Math.exp(-((k + 1 - mid) ** 2) / 14) * (.4 + r()) + c.rivals[x.id].grudge / 160 * (Math.abs(k + 1 - mid) < 7 ? 1 : 0) })); if (!c.champion) for (const q of w) if (q.id === 'mother' && tier < 3) q.w = 0; w.sort((a, b) => b.w - a.w); const field = w.slice(0, 5).map(x => x.id);
@@ -98,9 +98,9 @@ const RIVAL_GUN: GunId[] = ['stitcher', 'boomstick', 'buzzsaw', 'needle'], RIVAL
 const SKILL = [-.2, -.07, .06];
 /** A rival's gear comes from who they are and the class of event, never from how well you are doing. */
 export function rivalEntrant(r: Rival, tier: number, difficulty: number, night = 0): Entrant {
-  const car = Math.min(r.car, [1, 3, 4, 6][tier]), kit = clamp(Math.round(r.kit * [.3, .55, .8, 1][tier] + (difficulty - 1) * .6 + Math.min(1, night / 40)), 0, 4), armed = tier > 0 || r.car > 2;
+  const car = Math.min(r.car, [1, 3, 4, 6][tier]), kit = clamp(Math.round(r.kit * [.15, .5, .8, 1][tier] + (difficulty - 1) * .6 + Math.min(1, night / 40)), 0, 4), armed = tier > 0 || r.car > 2;
   return { id: r.id, name: r.name, loadout: { ...STOCK(CARS[car].id), engine: kit, tyres: kit, armour: Math.max(0, kit - (tier === 0 ? 1 : 0)), gun: tier === 0 && r.gun > 1 ? 'stitcher' : RIVAL_GUN[r.gun], gunLv: Math.max(0, tier - 1), special: armed ? RIVAL_SP[r.sp] : 'none', specialLv: Math.max(0, tier - 2), rear: armed || r.rear === 1 ? RIVAL_REAR[r.rear] : 'none', rearLv: Math.max(0, tier - 2), paint: r.paint, spikes: r.p.dirty > .72 && tier > 1 },
-    ai: { ...r.p, skill: clamp(r.p.skill * .8 + .08 + SKILL[difficulty] + tier * .02, .1, 1), aggression: clamp(r.p.aggression * [.55, .8, .95, 1][tier] + (difficulty - 1) * .12, 0, 1) } };
+    ai: { ...r.p, skill: clamp(r.p.skill * .8 + .08 + SKILL[difficulty] + [-.2, -.13, -.04, .02][tier] - Math.max(0, .12 - night * .03), .08, 1), aggression: clamp(r.p.aggression * [.4, .75, .95, 1][tier] + (difficulty - 1) * .12, 0, 1) } };
 }
 export function raceConfig(c: Career, o: Offer): { cfg: RaceConfig; me: number } {
   const seed = hashStr(`${c.seed}:${o.id}:race`), rk = ladder(c), field = [...o.field].sort((a, b) => rk.findIndex(x => x.id === b) - rk.findIndex(x => x.id === a));
