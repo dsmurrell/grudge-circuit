@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest';
+import { World } from '../src/sim/world'; import { Track } from '../src/sim/track'; import { TRACKS } from '../src/sim/tracks'; import { RIVALS } from '../src/sim/rivals'; import { rivalEntrant } from '../src/sim/career'; import { AIDriver } from '../src/sim/ai'; import { mulberry } from '../src/sim/math';
+import { GuestPlay, HostPlay } from '../src/net/play'; import { applyState, noStick, packState, readInputs, type Stick } from '../src/net/codec';
+const GUEST = 3; const mk = (t = 0) => new World({ track: new Track(TRACKS[t]), laps: 3, mode: 'race', seed: 7, entrants: RIVALS.slice(0, 6).map((r, i) => { const e = rivalEntrant(r, 2, 1); return i === GUEST ? { ...e, ai: undefined, human: true } : e; }) });
+const pct = (a: number[], q: number) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)];
+/** A host and a guest joined by a bad line. A driver on the guest's side drives by what the guest sees. */
+function play(o: { ping: number; jitter: number; loss: number; secs: number; track?: number }) {
+  const r = mulberry(5), host = new HostPlay(mk(o.track), 1), w = mk(o.track), guest = new GuestPlay(w, GUEST, 1), wire: { at: number; to: 'h' | 'g'; b: ArrayBuffer }[] = []; host.join(GUEST); const bot = new AIDriver(w.cars[GUEST], { skill: .7, aggression: .5, caution: .5, dirty: .3 }, w, 3);
+  const send = (now: number, to: 'h' | 'g', b: ArrayBuffer) => { if (r() >= o.loss) wire.push({ at: now + (o.ping / 2 + r() * o.jitter) / 1000, to, b }); }; const own: number[] = [], other: number[] = [], future = new Map<number, { x: number; z: number }[]>(); let bytes = 0, cost = 0, n = 0, replay = 0; const stick: Stick = noStick();
+  for (let f = 0; f < o.secs * 60; f++) {
+    const now = f / 60; for (let i = 0; i < wire.length;) if (wire[i].at <= now) { const [m] = wire.splice(i, 1); if (m.to === 'h') host.input(GUEST, m.b); else { const t0 = performance.now(); guest.receive(m.b, now); cost += performance.now() - t0; n++; replay += guest.replayed; } } else i++;
+    host.step(); host.step(); future.set(host.w.tick, host.w.cars.map(c => ({ x: c.x, z: c.z }))); host.w.events.length = 0; if (f % 4 === 0) { const b = host.state()(GUEST); bytes = Math.max(bytes, b.byteLength); send(now, 'g', b); }
+    if (guest.ready) { const c = w.cars[GUEST]; if (c.alive && w.started) { bot.think(1 / 60); Object.assign(stick, c.in, { reset: false }); } } const out = guest.update(1 / 60, stick, now, () => {}); if (out) send(now, 'h', out);
+    if (guest.ready && now > 6) (guest as any).log = [...((guest as any).log ?? []), [w.tick, w.cars.map(c => ({ x: c.x, z: c.z, ok: c.alive }))]];
+  }
+  for (const [t, cs] of (guest as any).log) { const h = future.get(t) ?? future.get(t + 1); if (!h || !future.has(t)) continue; cs.forEach((c: any, i: number) => { if (c.ok) (i === GUEST ? own : other).push(Math.hypot(c.x - h[i].x, c.z - h[i].z)); }); }
+  return { host, guest, own, other, bytes, ms: cost / n, replay: replay / n };
+}
+describe('playing online', () => {
+  it('a copied race carries on exactly like the original', () => { const a = mk(), b = mk(); for (let i = 0; i < 2400; i++) a.step(); a.cars.forEach(c => { c.ai = undefined; }); a.remote = true; applyState(b, packState(a, 1, new Map())(0)); b.cars.forEach(c => { c.ai = undefined; }); b.remote = true; for (let i = 0; i < 24; i++) { a.step(); b.step(); } a.cars.forEach((c, i) => expect(Math.hypot(c.x - b.cars[i].x, c.z - b.cars[i].z), `car ${i}`).toBeLessThan(.03)); });
+  it.each([['good', 40, 5, 0], ['ordinary', 90, 25, .02], ['bad', 180, 60, .06]] as const)('stays together on a %s connection', (name, ping, jitter, loss) => { const g = play({ ping, jitter, loss, secs: 60 }); console.log(name, { ownMedian: +pct(g.own, .5).toFixed(3), own95: +pct(g.own, .95).toFixed(2), others50: +pct(g.other, .5).toFixed(2), others95: +pct(g.other, .95).toFixed(2), jumps: g.guest.corrections, bytes: g.bytes, msPerUpdate: +g.ms.toFixed(2), replay: +g.replay.toFixed(1), target: g.guest.target, went: Math.round(g.host.w.cars[GUEST].progress), samples: g.own.length }); expect(g.host.w.cars[GUEST].progress).toBeGreaterThan(900); expect(pct(g.own, .5)).toBeLessThan(.3); expect(pct(g.other, .5)).toBeLessThan(name === 'bad' ? 2.5 : 1.2); }, 60000);
+  it('shrugs off rubbish', () => { const h = new HostPlay(mk(), 1); h.join(GUEST); const r = mulberry(1); for (let i = 0; i < 3000; i++) { const b = new Uint8Array(r() * 60 | 0).map(() => r() * 256); if (i % 2 && b.length) b[0] = 1; h.input(GUEST, b.buffer); } h.step(); expect(isFinite(h.w.cars[GUEST].x)).toBe(true); expect(readInputs(new ArrayBuffer(0))).toBeNull(); });
+});

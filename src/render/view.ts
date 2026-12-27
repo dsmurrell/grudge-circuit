@@ -114,7 +114,7 @@ export class RaceView {
     const po = this.post; po.hurt.value *= Math.exp(-dt * 2.6); if (P.hp < P.maxHp * .25 && P.alive) po.hurt.value = Math.max(po.hurt.value, .32 + Math.sin(this.t * 6) * .12); po.flash.value *= Math.exp(-dt * 7); po.emp.value = lerp(po.emp.value, P.emp > 0 ? 1 : 0, damp(12, dt)); const sp = clamp((P.vf - 22) / 40, 0, 1); po.speed.value = lerp(po.speed.value, (this.mode === 'chase' ? .16 : .05) * sp + (P.nitroOn || P.boostT > 0 ? .16 : 0), damp(6, dt)) ; uni.pulse.value *= Math.exp(-dt * 6);
   }
   private updateCar(c: Car, v: CarView, dt: number, al: number) {
-    const x = lerp(c.px, c.x, al), z = lerp(c.pz, c.z, al), y = lerp(c.py, c.y, al), h = c.ph + wrapPi(c.h - c.ph) * al, g = v.g, t = this.w.track; g.visible = !(c.out && c.deadT < 1); g.position.set(x, y, z);
+    const x = lerp(c.px, c.x, al) + c.ex, z = lerp(c.pz, c.z, al) + c.ez, y = lerp(c.py, c.y, al) + c.ey, h = c.ph + wrapPi(c.h - c.ph) * al + c.eh, g = v.g, t = this.w.track; g.visible = !(c.out && c.deadT < 1); g.position.set(x, y, z);
     // sit on the slope under the car, float level in the air
     const i = c.proj.i, sl = (t.y[(i + 1) % t.n] - t.y[i]) / t.ds, bk = t.bank[i], al2 = Math.cos(h - Math.atan2(t.tx[i], t.tz[i])), ac = Math.sin(h - Math.atan2(t.tx[i], t.tz[i])); let pit = -Math.atan(sl * al2 - bk * ac), rol = Math.atan(bk * al2 + sl * ac); if (!c.ground) { pit = clamp(-c.vy * .028, -.3, .3); rol = v.nz; } v.nx = lerp(v.nx, pit, damp(c.ground ? 14 : 4, dt)); v.nz = lerp(v.nz, -(-rol), damp(12, dt)); g.rotation.set(v.nx, h, v.nz * -1);
     // suspension: weight moves before the car does

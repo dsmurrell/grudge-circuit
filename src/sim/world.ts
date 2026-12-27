@@ -43,6 +43,8 @@ export class Car {
   kills = 0; deaths = 0; cash = 0; dealt = 0; styleCash = 0; pickups = 0; driftTotal = 0; airTotal = 0; topV = 0; hitBy = new Map<number, number>(); lastHitBy = -1; lastHitT = -99; nearT = 0; wallHits = 0; ramming = 0;
   ai?: AIDriver; spec: CarSpec; top: number; accel: number; grip: number; mass: number;
   vf = 0; vl = 0; human = false; shots = 0;
+  /** Online only: how far the drawn car still is from where it really is, fading to nothing. */
+  ex = 0; ez = 0; ey = 0; eh = 0;
   constructor(public i: number, public ent: Entrant) {
     const s = this.spec = carById(ent.loadout.car), l = ent.loadout;
     this.top = s.top * (1 + l.engine * 0.03); this.accel = s.accel * (1 + l.engine * 0.08);
@@ -61,6 +63,8 @@ const P: Proj = { i: 0, f: 0, s: 0, lat: 0, y: 0 };
 
 export class World {
   cars: Car[] = []; rockets: Rocket[] = []; hazards: Hazard[] = []; events: SimEvent[] = [];
+  /** A copy of a race run by someone else: it moves cars, but damage, wrecks, drops, laps and pickups wait for the host. */
+  remote = false; tick = 0; private firstHome = 0;
   time = 0; count = 3.6; started = false; over = false; order: Car[] = []; elimT = 24; elimEvery = 18; private nid = 1; private lastCount = 9;
   rnd: Rng; track: Track; wet: number; private finishers = 0; raceTime = 0; leadBounty = 0;
   constructor(public cfg: RaceConfig) {
@@ -81,7 +85,7 @@ export class World {
   emit(e: SimEvent) { this.events.push(e); }
 
   step() {
-    const dt = DT; this.time += dt;
+    const dt = DT; this.tick++; this.time += dt;
     if (!this.started) {
       this.count -= dt; const n = Math.ceil(this.count - 0.6);
       if (n !== this.lastCount && n > 0 && n <= 3) { this.lastCount = n; this.emit({ t: 'count', n }); }
@@ -90,7 +94,7 @@ export class World {
     for (const c of this.cars) { c.px = c.x; c.pz = c.z; c.py = c.y; c.ph = c.h; }
     for (const c of this.cars) if (c.ai && c.alive && !c.out) c.ai.think(dt);
     for (const c of this.cars) this.drive(c, dt);
-    this.collideCars(); this.weapons(dt); this.projectiles(dt); this.pickups(dt); this.progress(dt); this.style(dt);
+    this.collideCars(); this.weapons(dt); this.projectiles(dt); if (this.remote) return; this.pickups(dt); this.progress(dt); this.style(dt);
     if (this.started && this.cfg.mode === 'elimination') this.elimination(dt);
     if (this.started && this.cfg.mode === 'hunt' && this.timeLeft <= 0 && !this.over) { for (const c of [...this.order]) if (!c.finished) this.finish(c); this.over = true; }
   }
@@ -101,7 +105,7 @@ export class World {
     if (c.burn > 0) { c.burn -= dt; this.damage(c, 7 * dt, c.burnBy, 'fire', c.x, c.z, 0, 0); }
     if (!c.alive) {
       c.deadT -= dt; c.vx *= 1 - 1.8 * dt; c.vz *= 1 - 1.8 * dt; c.h += c.spin * dt; c.spin *= 1 - 1.5 * dt; c.x += c.vx * dt; c.z += c.vz * dt; this.vertical(c, dt); this.walls(c, dt);
-      if (c.deadT <= 0) this.respawn(c); return;
+      if (c.deadT <= 0 && !this.remote) this.respawn(c); return;
     }
     const I = c.in, go = this.started && !c.finished; const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = -fz, rz = fx;
     let gas = go ? clamp(I.gas, 0, 1) : (c.finished ? 0.25 : 0), brake = go ? clamp(I.brake, 0, 1) : 0; const hand = go && I.hand;
@@ -260,8 +264,8 @@ export class World {
     }
   }
   damage(c: Car, d: number, by: number, kind: string, x: number, z: number, nx: number, nz: number) {
-    if (!c.alive || c.out || c.finished || c.ghost > 0 || d <= 0 || !this.started) return;
-    d *= kind === 'bullet' ? 0.62 : 0.8; if (by >= 0 && by !== c.i && this.cars[by].human) d *= 1.7; d *= (!c.human ? 1 : this.cfg.difficulty === 0 ? 0.6 : 0.9); c.hp -= d;
+    if (this.remote || !c.alive || c.out || c.finished || c.ghost > 0 || d <= 0 || !this.started) return;
+    d *= kind === 'bullet' ? 0.62 : 0.8; if (by >= 0 && by !== c.i && this.cars[by].human) d *= c.human ? 1.2 : 1.7; d *= (!c.human ? 1 : this.cfg.difficulty === 0 ? 0.6 : 0.9); c.hp -= d;
     if (by >= 0 && by !== c.i) {
       const a = this.cars[by]; a.dealt += d; c.lastHitBy = by; c.lastHitT = this.time; c.hitBy.set(by, (c.hitBy.get(by) ?? 0) + d); c.ai?.provoked(by, d);
     }
@@ -284,6 +288,7 @@ export class World {
     c.vx = Math.sin(c.h) * 9; c.vz = Math.cos(c.h) * 9; this.emit({ t: 'respawn', car: c.i });
   }
   explode(x: number, y: number, z: number, r: number, dmg: number, by: number, kind: string, skip = -1) {
+    if (this.remote) return;
     this.emit({ t: 'boom', x, y, z, size: r, kind });
     for (const c of this.cars) { if (c.i === skip || c.out || !c.alive) continue; const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz); if (d > r + 1 || Math.abs(c.y - y) > 4) continue; const k = clamp(1.15 - d / (r + 1), 0, 1), nx = dx / (d || 1), nz = dz / (d || 1); c.vx += nx * k * 8 / c.mass; c.vz += nz * k * 8 / c.mass; c.spin += (this.rnd() - 0.5) * 6 * k; if (k > 0.35) { c.vy = Math.max(c.vy, 0) + 4.5 * k / c.mass; c.ground = false; c.airT = 0; } c.ramming = 1; this.damage(c, dmg * k * (by === c.i ? 0.35 : 1), by, kind, x, z, -nx, -nz); }
     for (let k = 0; k < this.track.props.length; k++) { const p = this.track.props[k]; if (p.alive && Math.hypot(p.x - x, p.z - z) < r * 0.75) { p.alive = false; p.respawn = this.time + 25; const d = Math.hypot(p.x - x, p.z - z) || 1; this.emit({ t: 'prop', car: by, kind: p.kind, x: p.x, y: p.y, z: p.z, vx: (p.x - x) / d * 14, vz: (p.z - z) / d * 14, i: k }); if (p.kind === 'barrel') this.explode(p.x, p.y + 0.5, p.z, 6, 14, by, 'barrel'); } }
@@ -313,8 +318,8 @@ export class World {
           this.emit({ t: 'shot', car: c.i, gun: g.id, x: sx, y: sy, z: sz, ex, ey, ez, hit: o ? o.i : -1 });
         }
       }
-      if (c.in.special && ok && c.sT <= 0 && c.sAmmo > 0) this.special(c);
-      if (c.in.rear && ok && c.rT <= 0 && c.rAmmo > 0 && c.ground) this.rear(c);
+      if (!this.remote && c.in.special && ok && c.sT <= 0 && c.sAmmo > 0) this.special(c);
+      if (!this.remote && c.in.rear && ok && c.rT <= 0 && c.rAmmo > 0 && c.ground) this.rear(c);
       if (c.hookT > 0) { // winch
         c.hookT -= dt; const o = this.cars[c.hookOn]; const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz); if (!o.alive || o.out || d < 6 || d > 75) c.hookT = 0; else { const f = 30 + L.specialLv * 5; c.vx += dx / d * f * dt; c.vz += dz / d * f * dt; o.vx -= dx / d * f * 0.62 / o.mass * dt; o.vz -= dz / d * f * 0.62 / o.mass * dt; }
       }
@@ -386,7 +391,7 @@ export class World {
       }
     }
     this.rank();
-    const player = this.cars.find(c => c.human); if (!this.over && this.started) { const live = this.cars.filter(c => !c.out && !c.finished); if ((player && (player.finished || player.out)) || live.length === 0) this.over = true; if (!player && live.length === 0) this.over = true; }
+    if (!this.over && this.started) { const people = this.cars.filter(c => c.human), home = people.filter(c => c.finished || c.out); if (home.length && !this.firstHome) this.firstHome = this.time; /* with friends, stragglers get a while to finish */ if (this.cars.every(c => c.out || c.finished) || (people.length && home.length === people.length) || (people.length > 1 && this.firstHome && this.time - this.firstHome > 45)) this.over = true; }
   }
   private finish(c: Car) { c.finished = ++this.finishers; c.finishTime = this.raceTime; c.place = c.finished; this.emit({ t: 'finish', car: c.i, place: c.finished }); }
   private rank() {
