@@ -1,0 +1,1 @@
+import { chromium } from 'playwright'; const [,, a, b, w = 2500, h = 1240] = process.argv; const br = await chromium.launch({ channel: 'chrome' }); const p = await br.newPage({ viewport: { width: +w, height: +h } }); await p.goto('file://' + process.cwd() + '/' + a); await p.screenshot({ path: b }); await br.close();

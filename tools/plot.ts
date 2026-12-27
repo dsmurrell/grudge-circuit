@@ -1,0 +1,6 @@
+import { TRACKS } from '../src/sim/tracks'; import { Track } from '../src/sim/track'; import { writeFileSync } from 'fs';
+let out = ''; TRACKS.forEach((d, k) => { const t = new Track(d), ox = (k % 4) * 620 + 80, oz = (k >> 2) * 620 + 200; const poly = (f: (i: number) => number, c: string, w = 1.5) => { let p = ''; for (let i = 0; i <= t.n; i++) { const j = i % t.n; p += `${(ox + t.x[j] - t.tz[j] * f(j)).toFixed(1)},${(oz + t.z[j] + t.tx[j] * f(j)).toFixed(1)} `; } out += `<polyline points="${p}" fill="none" stroke="${c}" stroke-width="${w}"/>`; };
+  poly(() => 0, '#444', 18); poly(i => t.wall[i], '#e55'); poly(i => -t.wall[i], '#e55'); poly(i => t.line[i], '#5f5', 2); for (const p of t.pickups) out += `<circle cx="${ox + p.x}" cy="${oz + p.z}" r="3" fill="#fd0"/>`;
+  for (const is of t.islands) for (let q = 0; q < 1; q += .1) { const w = t.point((is.from + (is.to - is.from) * q) * t.length, is.lat); out += `<circle cx="${ox + w.x}" cy="${oz + w.z}" r="3" fill="#88f"/>`; }
+  out += `<text x="${ox}" y="${oz - 165}" fill="#fff" font-size="26">${d.name} ${t.length.toFixed(0)}m</text>`; });
+writeFileSync(process.argv[2], `<svg xmlns="http://www.w3.org/2000/svg" width="2500" height="1240" style="background:#111">${out}</svg>`);
