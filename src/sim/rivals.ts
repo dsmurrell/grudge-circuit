@@ -1,4 +1,4 @@
-import type { Personality } from './world';
+import type { Personality } from './ai'; import type { Loadout } from './data';
 export interface Rival { id: string; name: string; tag: string; car: number; /* index into CARS */ paint: number; kit: number; /* 0..4 upgrade level */ p: Personality; gun: number; sp: number; rear: number; face: [string, string, string, string]; /* head, eyes, mouth, extra */ hue: number; lines: { hi: string; mad: string; hurt: string; win: string } }
 const P = (skill: number, aggression: number, caution: number, dirty: number): Personality => ({ skill, aggression, caution, dirty });
 /** Top of the ladder first. */
@@ -21,4 +21,10 @@ export const RIVALS: Rival[] = [
   { id: 'gravy', name: 'Gravy', tag: 'Nobody knows why. Nobody will ask again.', car: 0, paint: 1, kit: 1, p: P(.42, .5, .4, .5), gun: 1, sp: 0, rear: 2, face: ['bald', 'small', 'moustache', 'neck'], hue: 35, lines: { hi: 'Pour it on.', mad: 'You are getting smothered.', hurt: 'Lumpy.', win: 'All over you.' } },
   { id: 'bob', name: 'Bob From Accounts', tag: 'Took a wrong turn on the way to work. In March.', car: 0, paint: 7, kit: 0, p: P(.34, .22, .8, .2), gun: 0, sp: 0, rear: 0, face: ['comb', 'glasses', 'worry', 'tie'], hue: 210, lines: { hi: 'Is this the ring road?', mad: 'I am copying your manager in on this.', hurt: 'That is a company car!', win: 'Per my last overtake.' } },
 ];
-export const rivalById = (id: string) => RIVALS.find(r => r.id === id)!;
+/** Friends' drivers, once you have met them. They sit on the same ladder as everybody else. */
+export interface Friend extends Rival { friend: true; loadout: Loadout; rank: number; season: number; seen: number; bounty: number; /** times they have wrecked your driver in their own game, not yet repaid */ owe: number }
+export let CREW: Friend[] = [];
+export const setCrew = (c: Friend[]) => { CREW = c; };
+export const roster = (): Rival[] => CREW.length ? [...RIVALS, ...CREW] : RIVALS;
+export const friendById = (id: string) => CREW.find(r => r.id === id);
+export const rivalById = (id: string): Rival => RIVALS.find(r => r.id === id) ?? CREW.find(r => r.id === id)!;

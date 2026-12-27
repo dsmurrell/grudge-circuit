@@ -1,5 +1,5 @@
 import { CARS, carById, GUNS, REARS, SPECIALS, STOCK, type GunId, type Loadout, type RearId, type SpecialId } from '../sim/data'; import { clamp, mulberry } from '../sim/math'; import { RIVALS } from '../sim/rivals'; import { TRACKS, trackById } from '../sim/tracks'; import { Track } from '../sim/track'; import { buy, loadoutOf, newCareer, revive, rivalEntrant, TIERS, type Career, type Upg } from '../sim/career'; import type { Entrant, Mode, RaceConfig, World } from '../sim/world';
-import { PROTOCOL } from './codec'; import { cleanCard, cleanOutcome, cleanState } from './clean'; import { joinRoom, openRoom, type Door, type Trouble, type Wire } from './link';
+import { cleanCard as cleanDriver } from '../sim/crew'; import { PROTOCOL } from './codec'; import { cleanCard, cleanOutcome, cleanState } from './clean'; import { joinRoom, openRoom, type Door, type Trouble, type Wire } from './link';
 
 export interface Opts { kind: 'single' | 'season'; track: string; rev: boolean; mode: Mode; car: string; kit: number; gun: GunId; special: SpecialId; rear: RearId; seats: number; difficulty: 0 | 1 | 2; races: number }
 export const OPTS: Opts = { kind: 'season', track: 'neon-mile', rev: false, mode: 'race', car: 'widowmaker', kit: 2, gun: 'stitcher', special: 'hornet', rear: 'mines', seats: 6, difficulty: 1, races: 5 };
@@ -34,16 +34,16 @@ export function fixture(o: Opts, round: number, seed: number): Fixture {
   let pool = TRACKS.filter(t => t.tier <= tier + 1 && !early.includes(t.id)); if (!pool.length) pool = TRACKS.filter(t => t.id !== early[early.length - 1]); const t = pool[Math.floor(r() * pool.length)], x = r(), mode: Mode = round < 1 || round === o.races - 1 ? 'race' : x < .6 ? 'race' : x < .8 ? 'elimination' : 'hunt';
   return { track: t.id, rev: r() < .3 && !t.ramps?.length, mode, laps: t.laps, wet: wetFor(t.id, r), tier, purse: PURSE.map(p => Math.round(p * TIERS[tier].mul * .9 / 10) * 10) };
 }
-interface Member { id: string; key: string; name: string; paint: number; ready: boolean; pts: number; wire: Wire | null; career: Career; bot: boolean; loaded: boolean }
+interface Member { id: string; key: string; name: string; paint: number; ready: boolean; pts: number; wire: Wire | null; career: Career; bot: boolean; loaded: boolean; card?: unknown }
 export interface SeasonSave { v: 1; opts: Opts; round: number; seed: number; members: { id: string; key: string; name: string; pts: number; career: Career; bot: boolean }[]; bots: Record<string, number> }
 
 /** What the screens talk to, whether you are hosting or not. */
 export interface Room { code: string; hosting: boolean; me: string; state: RoomState; career: Career | null; outcome: Outcome | null; ready(on: boolean): void; shop(what: string): void; leave(): void }
-export interface Hooks { change(): void; start(card: Card, me: number): void; career(ok: boolean, what: string): void; events(e: any[]): void; fast(b: ArrayBuffer, car: number): void; dropped(car: number, name: string): void; note(s: string): void; end(why: string): void; go(): void }
+export interface Hooks { /** drivers to put on the ladder */ cards(c: unknown[]): void; change(): void; start(card: Card, me: number): void; career(ok: boolean, what: string): void; events(e: any[]): void; fast(b: ArrayBuffer, car: number): void; dropped(car: number, name: string): void; note(s: string): void; end(why: string): void; go(): void }
 
 export class HostRoom implements Room {
   hosting = true; me = 'h'; code = ''; outcome: Outcome | null = null; private door: Door | null = null; private m: Member[] = []; private opts: Opts; private phase: Phase = 'lobby'; private round = 0; private seed = Math.random() * 2 ** 31 | 0; private bots: Record<string, number> = {}; private race = 0; private card: Card | null = null; private due = 0; private nid = 1; private clock = 0; private began = false;
-  constructor(private h: Hooks, name: string, key: string, paint: number, opts: Opts, private save: (s: SeasonSave | null) => void, from?: SeasonSave) {
+  constructor(private h: Hooks, name: string, key: string, paint: number, opts: Opts, private save: (s: SeasonSave | null) => void, from?: SeasonSave, private driver: unknown = null) {
     this.opts = cleanOpts(opts); if (from) { this.opts = { ...cleanOpts(from.opts), kind: 'season' }; this.round = from.round; this.seed = from.seed; this.bots = from.bots; this.m = from.members.map(q => ({ ...q, paint: 0, ready: false, wire: null, loaded: false, career: revive(q.career) ?? this.fresh(q.name, 0) })); this.nid = 1 + Math.max(0, ...this.m.map(q => +q.id.slice(1) || 0)); this.began = true; }
     const mine = this.m.find(q => q.id === 'h'); if (mine) mine.name = name; else this.m.unshift(this.member('h', key, name, paint, null)); this.clock = window.setInterval(() => this.second(), 1000);
   }
@@ -61,7 +61,7 @@ export class HostRoom implements Room {
     w.onSay = m => { if (!m || typeof m !== 'object') return; if (!q) {
         if (m.t !== 'hello') return; clearTimeout(patience); if (m.v !== PROTOCOL) return out('version'); const key = typeof m.key === 'string' ? m.key.slice(0, 40) : '', old = key ? this.m.find(z => z.key === key && z.id !== 'h') : undefined;
         if (old) { const stale = old.wire; old.wire = null; stale?.close(); q = old; q.wire = w; q.ready = q.loaded = false; } else { if (this.here.length >= 6) return out('full'); if (this.m.length >= 6) { const i = this.m.findIndex(z => z.id !== 'h' && !z.wire); this.m.splice(i, 1); } let name = cleanName(m.name); for (let n = 2; this.m.some(z => z.name === name); n++) name = `${cleanName(m.name).slice(0, 11)} ${n}`; const used = new Set(this.m.map(z => z.paint)); let paint = clamp(+m.paint | 0, 0, 11); /* tell-apart colours: keep theirs if it is free */ for (let k = 0; k < 12 && used.has(paint); k++) paint = (paint + 1) % 12; q = this.member('g' + this.nid++, key, name, paint, w); if (this.began && this.opts.kind === 'season') { const c = q.career; c.money += Math.round([0, 1300, 3200, 6200, 10500, 15000, 20000, 26000][Math.min(7, this.round)]); } this.m.push(q); }
-        w.say({ t: 'welcome', me: q.id, name: q.name }); this.give(q); this.share(); this.h.note(`${q.name} is here.`); return;
+        w.say({ t: 'welcome', me: q.id, name: q.name }); q.card = cleanDriver(m.card) ?? undefined; const known = [this.driver, ...this.m.filter(z => z !== q && z.wire).map(z => z.card)].filter(Boolean); if (known.length) w.say({ t: 'cards', c: known }); if (q.card) { this.h.cards([q.card]); for (const z of this.m) if (z !== q) z.wire?.say({ t: 'cards', c: [q.card] }); } this.give(q); this.share(); this.h.note(`${q.name} is here.`); return;
       } if (q.wire === w) this.heard(q, m); };
     w.onFast = b => { if (q?.wire === w && this.card && q.loaded) this.h.fast(b, this.carOf(q.id)); };
     w.onGone = () => { if (!q || q.wire !== w) return; q.wire = null; q.ready = false; if (this.card) this.h.dropped(this.carOf(q.id), q.name); if (!(this.began && this.opts.kind === 'season') && !this.card) this.m = this.m.filter(z => z !== q); this.h.note(`${q.name} left.`); this.share(); this.check(); };
@@ -109,12 +109,12 @@ export class HostRoom implements Room {
 export class GuestRoom implements Room {
   hosting = false; me = ''; outcome: Outcome | null = null; career: Career | null = null; state: RoomState = { phase: 'lobby', opts: OPTS, seats: [], round: 0, next: null, left: 0 }; private w: Wire | null = null; private race = 0;
   constructor(private h: Hooks, public code: string) {}
-  async open(name: string, key: string, paint: number): Promise<void> {
+  async open(name: string, key: string, paint: number, card: unknown = null): Promise<void> {
     const w = this.w = await joinRoom(this.code); w.onGone = () => { if (this.w === w) { this.w = null; this.h.end('lost'); } }; w.onFast = b => this.h.fast(b, -1);
     await new Promise<void>((ok, no) => { const t = setTimeout(() => { this.leave(); no('blocked'); }, 10000); w.onSay = m => { if (!m || typeof m !== 'object') return; switch (m.t) {
-      case 'welcome': clearTimeout(t); this.me = String(m.me).slice(0, 8); ok(); break; case 'room': this.state = cleanState(m.s); this.h.change(); break; case 'career': { const c = revive(m.c); if (c) this.career = c; this.h.career(!!m.ok, String(m.what ?? '')); break; }
+      case 'welcome': clearTimeout(t); this.me = String(m.me).slice(0, 8); ok(); break; case 'cards': if (Array.isArray(m.c)) this.h.cards(m.c.slice(0, 6)); break; case 'room': this.state = cleanState(m.s); this.h.change(); break; case 'career': { const c = revive(m.c); if (c) this.career = c; this.h.career(!!m.ok, String(m.what ?? '')); break; }
       case 'start': { const c = cleanCard(m.card); if (!c || !(Number.isInteger(m.me) && c.entrants[m.me])) break; this.race = c.race; this.outcome = null; this.h.start(c, m.me); break; } case 'ev': if (m.race === this.race && Array.isArray(m.e)) this.h.events(m.e); break; case 'over': this.outcome = cleanOutcome(m.o); this.h.change(); break;
-      case 'bye': clearTimeout(t); this.w = null; w.close(); no(m.why); this.h.end(String(m.why)); break; } }; w.say({ t: 'hello', v: PROTOCOL, name, key, paint }); });
+      case 'bye': clearTimeout(t); this.w = null; w.close(); no(m.why); this.h.end(String(m.why)); break; } }; w.say({ t: 'hello', v: PROTOCOL, name, key, paint, card }); });
   }
   loaded() { this.w?.say({ t: 'loaded', race: this.race }); } fast(b: ArrayBuffer) { this.w?.fast(b); }
   ready(on: boolean) { this.w?.say({ t: 'ready', on }); } shop(what: string) { this.w?.say({ t: 'shop', what }); }

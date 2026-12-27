@@ -8,7 +8,7 @@ export const DT = 1 / 120;
 export const TUNE = { align: 2.8, dyaw: 1.1, lean: 0.5, hold: 0.86 };
 const G = 26;
 export type Mode = 'race' | 'elimination' | 'hunt' | 'duel';
-export interface Entrant { id: string; name: string; loadout: Loadout; ai?: Personality; human?: boolean; hp?: number /* starting hull, 0..1 */; rigged?: boolean /* sabotaged */ }
+export interface Entrant { id: string; name: string; loadout: Loadout; ai?: Personality; human?: boolean; hp?: number /* starting hull, 0..1 */; rigged?: boolean /* sabotaged */; ammoMul?: number; nitro?: number }
 export interface RaceConfig { track: Track; laps: number; mode: Mode; entrants: Entrant[]; seed: number; wet?: number; grudges?: Record<string, number>; difficulty?: number; cashMul?: number; time?: number /* hunt: seconds */ }
 export interface Controls { steer: number; gas: number; brake: number; hand: boolean; nitro: boolean; fire: boolean; special: boolean; rear: boolean }
 export const noInput = (): Controls => ({ steer: 0, gas: 0, brake: 0, hand: false, nitro: false, fire: false, special: false, rear: false });
@@ -50,7 +50,7 @@ export class Car {
     this.top = s.top * (1 + l.engine * 0.03); this.accel = s.accel * (1 + l.engine * 0.08);
     this.grip = s.grip * (1 + l.tyres * 0.06); this.maxHp = s.hp * (1 + l.armour * 0.17); this.mass = s.mass * (1 + l.armour * 0.04);
     this.hp = this.maxHp; const g = GUNS[l.gun];
-    this.ammo = this.maxAmmo = Math.round(g.ammo * (1 + l.gunLv * 0.25)); this.sAmmo = this.sMax = l.special === 'none' ? 0 : SPECIALS[l.special].ammo + l.specialLv; this.rAmmo = this.rMax = l.rear === 'none' ? 0 : REARS[l.rear].ammo + l.rearLv;
+    this.ammo = this.maxAmmo = Math.round(g.ammo * (1 + l.gunLv * 0.25) * (ent.ammoMul ?? 1)); this.nitro = ent.nitro ?? this.nitro; this.sAmmo = this.sMax = l.special === 'none' ? 0 : SPECIALS[l.special].ammo + l.specialLv; this.rAmmo = this.rMax = l.rear === 'none' ? 0 : REARS[l.rear].ammo + l.rearLv;
     this.human = ent.human ?? !ent.ai; if (l.overcharge) { this.nitro = 1; this.accel *= 1.04; } if (ent.rigged) { this.grip *= .92; this.top *= .96; } this.hp = this.maxHp * clamp(ent.hp ?? 1, .4, 1) * (ent.rigged ? .55 : 1);
   }
   get fx() { return Math.sin(this.h); } get fz() { return Math.cos(this.h); }

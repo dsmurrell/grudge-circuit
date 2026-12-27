@@ -56,3 +56,12 @@ Everything can be changed in Settings. Touch controls appear on phones and table
 - Rooms, seasons, money and points live with the host (`src/net/room.ts`). Everything a guest receives is checked in `src/net/clean.ts`.
 - The host can hide the tab; closing it ends the room. A season is saved in the host's browser.
 - Tests: `tests/net.test.ts` (simulated bad connections), `node tools/e2e.mjs friends` (no internet needed) and `internet` (real connection).
+
+## Friends in your career
+
+Your friends' drivers join your ladder and race you while they are away: their car, their guns, and a driving style measured from how they really race. There is no server. Drivers are swapped automatically when you share a room, or with the link under Garage, Friends. A link holds a driver name, car, style, rank, this week's scores and who wrecked whom, and nothing else.
+
+- Wrecks in one game are told to the other the next time you swap, and can be paid back.
+- A bounty lasts a week and each other friend can collect it once.
+- This week: three races, identical for everyone, new every Monday. Scores live in each player's browser, so they are friendly rather than cheat-proof.
+- After a title, the ladder restarts with a rule and a difficulty you choose. Feats, perks and friends carry over.
