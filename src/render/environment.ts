@@ -102,7 +102,7 @@ export function makeRoad(t: Track, look: Look, quality: number) {
   const pud = smoothstep(0.5, 0.62, nz.g.add(nf.g.mul(0.18)).sub(a0.b.mul(0.12))).mul(uni.wet).mul(road); const wetA = uni.wet.mul(0.75);
   m.colorNode = c.mul(mix(float(1), float(0.55), max(wetA.mul(0.8), pud)));
   m.roughnessNode = mix(mix(d0.a, a0.a.mul(0.5).add(0.42), road).sub(wetA.mul(0.42)), float(0.04), pud).clamp(0.03, 1);
-  const bn = mix(d0, a0.mul(0.7).add(a1.mul(0.3)), road); const rip = mx_noise_float(vec3(w.xz.mul(5), time.mul(6))).mul(uni.wet).mul(0.02); m.normalNode = toView(normalize(normalWorld.add(vec3(bn.x.sub(0.5), 0, bn.y.sub(0.5)).mul(mix(float(1.5), float(0.05), pud))).add(vec3(rip, 0, rip.negate()))));
+  const bn = mix(d0, a0.mul(0.7).add(a1.mul(0.3)), road); const rip = mx_noise_float(vec3(w.xz.mul(5), time.mul(6))).mul(uni.wet).mul(0.02); m.normalNode = toView(normalize(normalWorld.add(vec3(bn.x.sub(0.5), 0, bn.y.sub(0.5)).mul(mix(mix(float(1.3), float(.62), road), float(0.04), pud))).add(vec3(rip, 0, rip.negate()))));
   let target: THREE.Object3D | null = null;
   if (look.wet > 0.8 && quality >= 2) { const r: N = reflector({ resolutionScale: quality >= 3 ? 0.5 : 0.35, generateMipmaps: true, bounces: false } as any); target = r.target; target!.rotateX(-Math.PI / 2); target!.position.y = 0.02;
     const br = bn.xy.sub(0.5).mul(mix(float(0.035), float(0.004), pud)).add(rip.mul(0.12)); r.uvNode = r.uvNode.add(br); const V = normalize(cameraPosition.sub(w)), fr = pow(float(1).sub(max(V.y, 0)), 3).mul(0.85).add(0.14); m.emissiveNode = r.level ? (r.level(mix(float(3.6), float(1.2), pud)) as N).rgb.mul(fr).mul(mix(float(0.42), float(0.95), pud)).mul(road.mul(0.7).add(0.3)) : r.rgb.mul(fr).mul(pud); }

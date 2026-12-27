@@ -25,7 +25,8 @@ export class GameAudio {
     try { await c.audioWorklet.addModule(new URL('engine-worklet.js', document.baseURI).href); this.ok = true; } catch (e) { console.warn('Engine sound unavailable', e); }
     if (this.w) this.race(this.w, this.me); if (this.wantSong) void this.music(this.wantSong);
   }
-  setVol(v: Volumes) { this.vol = v; if (!this.ctx) return; const t = this.ctx.currentTime, s = (n: GainNode, x: number) => n.gain.setTargetAtTime(x, t, .03), q = (x: number) => x * x; s(this.bus.master, this.muted ? 0 : q(v.master) * 1.15); s(this.bus.sfx, q(v.sfx) * 1.1); s(this.bus.ui, q(v.sfx)); s(this.bus.engine, q(v.engine) * 1.75); s(this.bus.music, q(v.music) * .95); }
+  setVol(v: Volumes) { this.vol = v; if (!this.ctx) return; const t = this.ctx.currentTime, s = (n: GainNode, x: number) => n.gain.setTargetAtTime(x, t, .03), q = (x: number) => x * x; s(this.bus.master, this.muted ? 0 : q(v.master) * 1.15); s(this.bus.sfx, q(v.sfx) * .8); s(this.bus.ui, q(v.sfx) * .8); s(this.bus.engine, q(v.engine) * .95); s(this.bus.music, q(v.music) * .8 * (this.held ? .35 : 1)); }
+  private held = false;
   mute(m: boolean) { this.muted = m; this.setVol(this.vol); }
   private async get(n: string) { if (this.buf.has(n)) return; let p = this.loading.get(n); if (!p) { p = (async () => { const r = await fetch(new URL(`audio/${n}.mp3`, document.baseURI)); if (!r.ok) throw new Error(n + ' ' + r.status); const a = await r.arrayBuffer(); const D = this.ctx ?? new OfflineAudioContext(1, 1, 44100); this.buf.set(n, await D.decodeAudioData(a)); })().catch(e => { console.warn('sound', n, e); this.loading.delete(n); }); this.loading.set(n, p); } return p; }
   /** Decode everything the game needs, a few at a time. */
@@ -54,7 +55,7 @@ export class GameAudio {
   }
   stopRace() { this.w = null; for (const e of this.engs) { const n = e.n, g = e.g; g.gain.setTargetAtTime(0, this.ctx!.currentTime, .08); setTimeout(() => { n.port.postMessage('stop'); n.disconnect(); g.disconnect(); }, 500); } this.engs = []; for (const l of this.loops.values()) { l.g.gain.setTargetAtTime(0, this.ctx!.currentTime, .15); l.src.stop(this.ctx!.currentTime + 1.2); } this.loops.clear(); this.slow = 1; }
   garage(on: boolean) { if (!this.ctx) return; if (on) { this.setLoop('garage', .5, 1, 18000, .5); void this.music('garage'); } else this.setLoop('garage', 0, 1, 18000, .2); }
-  pause(p: boolean) { if (!this.ctx) return; const t = this.ctx.currentTime; this.bus.world.gain.setTargetAtTime(p ? 0 : 1, t, .04); this.bus.music.gain.setTargetAtTime(this.vol.music ** 2 * 1.5 * (p ? .35 : 1), t, .08); }
+  pause(p: boolean) { this.held = p; if (!this.ctx) return; this.bus.world.gain.setTargetAtTime(p ? 0 : 1, this.ctx.currentTime, .04); this.setVol(this.vol); }
 
   event(e: SimEvent) {
     const w = this.w; if (!w || !this.ctx) return; const me = this.me, mine = 'car' in e && e.car === me, at = (c: number): [number, number] | undefined => c === me ? undefined : [w.cars[c].x, w.cars[c].z];
