@@ -30,7 +30,7 @@ export class GuestPlay {
   private hist = new Map<number, Stick>(); private acc = 0; private rate = 1; private seen = 0; private unsent = 0; private margins: number[] = []; ready = false; /** ticks the last update made us go over again */ replayed = 0; corrections = 0; lastHeard = 0;
   /** How early inputs should reach the host, in ticks. Grows on a jumpy connection. */ target = 5;
   constructor(public w: World, public me: number, public race: number) { w.remote = true; for (const c of w.cars) c.ai = undefined; }
-  private one(s: Stick) { this.hist.set(this.w.tick + 1, s); drive(this.w, this.w.cars[this.me], s, this.hist.get(this.w.tick)?.reset ?? false); this.w.step(); }
+  private one(s: Stick) { this.hist.set(this.w.tick + 1, s); /* over the line the host drives us home */ if (!this.w.cars[this.me].finished) drive(this.w, this.w.cars[this.me], s, this.hist.get(this.w.tick)?.reset ?? false); this.w.step(); }
   /** Moves on by `dt` seconds. Returns packets to send and events to show. */
   update(dt: number, stick: Stick, now: number, show: (e: SimEvent) => void): ArrayBuffer | null {
     const w = this.w; if (!this.ready) return null; const quiet = now - this.lastHeard > 1.5; const s = roundStick(stick); this.acc = quiet ? 0 : Math.min(this.acc + dt * this.rate, .1); while (this.acc >= DT) { this.acc -= DT; this.one(copy(s)); this.unsent++; for (const e of w.events) if (ownEvent(e, this.me) || (e.t === 'crash' && (e.car === this.me || e.other === this.me))) show(e); w.events.length = 0; }

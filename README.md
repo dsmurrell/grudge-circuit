@@ -46,3 +46,13 @@ Everything can be changed in Settings. Touch controls appear on phones and table
 - `docs/DESIGN.md`: why it plays the way it does. `docs/SOUNDS.md`: every recording and its licence.
 
 `.npmrc` blocks install scripts and pins exact versions.
+
+## Racing friends
+
+*Race friends* on the title screen opens a room with an invite link. Up to six people, one race or a season with a garage between races.
+
+- The host's browser runs the race and is the referee. Nobody needs a server of ours: PeerJS's free service introduces the browsers, then they talk directly (`src/net/link.ts`).
+- Guests run the same simulation slightly ahead of the host and replay from each update (`src/net/play.ts`, `codec.ts`). Bump `PROTOCOL` when the simulation or the messages change.
+- Rooms, seasons, money and points live with the host (`src/net/room.ts`). Everything a guest receives is checked in `src/net/clean.ts`.
+- The host can hide the tab; closing it ends the room. A season is saved in the host's browser.
+- Tests: `tests/net.test.ts` (simulated bad connections), `node tools/e2e.mjs friends` (no internet needed) and `internet` (real connection).

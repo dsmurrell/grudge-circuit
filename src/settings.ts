@@ -8,7 +8,7 @@ export const defaults = (): Settings => ({ quality: -1, cap: 60, vol: { master: 
 const K = 'grudge-circuit.settings', S = 'grudge-circuit.career', D = 'grudge-circuit.daily';
 /** Storage can be full, blocked or missing: the game must still play. */
 export const store = { get(k: string): unknown { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } }, set(k: string, v: unknown): boolean { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }, del(k: string) { try { localStorage.removeItem(k); } catch { /* nothing to do */ } } };
-export const KEY = { settings: K, career: S, backup: S + '.bak', daily: D };
+export const KEY = { settings: K, career: S, backup: S + '.bak', daily: D, driver: 'grudge-circuit.driver', season: 'grudge-circuit.season' };
 export function loadSettings(): Settings {
   const d = defaults(), s = store.get(K) as any; if (!s || typeof s !== 'object') return d; const num = (x: any, a: number, lo: number, hi: number) => typeof x === 'number' && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : a, bool = (x: any, a: boolean) => typeof x === 'boolean' ? x : a;
   d.quality = num(s.quality, -1, -1, 3) as any; if ([0, 30, 60].includes(s.cap)) d.cap = s.cap; for (const k of ['master', 'sfx', 'engine', 'music'] as const) d.vol[k] = num(s.vol?.[k], d.vol[k], 0, 1); d.shake = num(s.shake, d.shake, 0, 1); d.ui = num(s.ui, 1, .8, 1.4); for (const k of ['flash', 'autoGas', 'autoFire', 'steerHelp', 'names', 'rumble', 'coached', 'fps'] as const) d[k] = bool(s[k], d[k]);

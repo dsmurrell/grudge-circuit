@@ -33,8 +33,8 @@ export class Hud {
   event(e: SimEvent) {
     const me = this.me, w = this.w; switch (e.t) {
       case 'count': this.say(String(e.n), '', 'count', .9, 9); break; case 'go': this.say('Go', '', 'go', .9, 9); break;
-      case 'lap': if (e.car === me && w.cfg.mode !== 'hunt' && w.cfg.mode !== 'elimination') { const left = w.cfg.laps - e.lap; if (left === 1) this.say('Last lap', time(e.time), 'gold', 1.8, 4); else if (left > 1) this.say(e.best && e.lap > 1 ? 'Best lap' : `Lap ${e.lap + 1}`, time(e.time), '', 1.5, 3); } break;
-      case 'overtake': if (!this.msg || this.msg.life < .3) this.say(ordinal(e.place), '', 'small', .9, 0); break;
+      case 'lap': w.cars[e.car].lastLap = e.time; if (e.car === me && w.cfg.mode !== 'hunt' && w.cfg.mode !== 'elimination') { const left = w.cfg.laps - e.lap; if (left === 1) this.say('Last lap', time(e.time), 'gold', 1.8, 4); else if (left > 1) this.say(e.best && e.lap > 1 ? 'Best lap' : `Lap ${e.lap + 1}`, time(e.time), '', 1.5, 3); } break;
+      case 'overtake': if (e.car !== me) break; if (!this.msg || this.msg.life < .3) this.say(ordinal(e.place), '', 'small', .9, 0); break;
       case 'wreck': { const who = this.nm(e.car); if (e.car === me) { this.say('Wrecked', e.by >= 0 && e.by !== me ? `by ${this.nm(e.by)}` : 'entirely your own work', 'bad', 1.9, 6); if (e.by >= 0 && e.by !== me) this.quip(w.cars[e.by].ent.id, 'win'); } else if (e.by === me) { this.say(`${who} wrecked`, '', 'gold', 1.6, 5); this.quip(w.cars[e.car].ent.id, 'hurt'); } else this.news(e.by >= 0 ? `<b>${esc(this.nm(e.by))}</b> wrecked <b>${esc(who)}</b>` : `<b>${esc(who)}</b> is out of ideas and road`); break; }
       case 'eliminated': if (e.car === me) this.say('Eliminated', 'last is last', 'bad', 2.4, 8); else this.say(`${this.nm(e.car)} is out`, '', 'small', 1.4, 3); break;
       case 'grudge': if (e.on === me) { this.quip(w.cars[e.car].ent.id, 'mad'); this.news(`<b class="red">${esc(this.nm(e.car))}</b> is coming for you`); } break;

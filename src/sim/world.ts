@@ -112,7 +112,7 @@ export class World {
     if (c.emp > 0) gas = 0;
     let vf = c.vx * fx + c.vz * fz, vl = c.vx * rx + c.vz * rz; const sp = Math.abs(vf);
     // --- steering: quick to respond, quicker to centre, and calmer at speed
-    const target = c.finished && c.human && !c.ai ? 0 : clamp(I.steer, -1, 1); const rate = Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 15 : 8.5;
+    const target = c.finished && c.human && !c.ai && !this.remote ? 0 : clamp(I.steer, -1, 1); const rate = Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 15 : 8.5;
     c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
     // --- surface
     const off = Math.abs(c.proj.lat) > this.track.hw[c.proj.i]; c.offroad = off;
