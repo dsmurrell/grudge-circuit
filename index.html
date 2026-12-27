@@ -1,1 +1,11 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="./icon.svg" type="image/svg+xml"><title>Grudge Circuit</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style></head><body><canvas></canvas><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Grudge Circuit</title>
+<meta name="description" content="Combat racing in the browser. Win money, buy violence, climb the ladder. Everyone you wreck remembers.">
+<meta name="theme-color" content="#1d4448"><meta property="og:title" content="Grudge Circuit"><meta property="og:description" content="Combat racing in the browser. Everyone you wreck remembers."><meta property="og:type" content="website">
+<link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="manifest" href="./manifest.webmanifest">
+<style>html,body{margin:0;background:#1d4448}#boot{position:fixed;inset:0;display:grid;place-content:center;gap:18px;justify-items:center;color:#eef2ea;font:600 18px "Barlow Condensed","Arial Narrow",sans-serif;background:#1d4448;z-index:9;transition:opacity .4s}#boot b{font:900 min(13vw,96px)/.8 "Big Shoulders Display",Impact,sans-serif}#boot div{width:min(60vw,380px);height:12px;background:#0f1a1c;border-radius:2px;overflow:hidden}#boot i{display:block;height:100%;width:0;background:#ffc21a;transition:width .2s}#boot.gone{opacity:0;pointer-events:none}#boot p{max-width:34em;text-align:center;margin:0;line-height:1.4}</style>
+</head><body><canvas id="gl"></canvas><div id="cover"></div><div id="ui"></div><div id="fps" hidden></div><div id="toast" role="status"></div>
+<div id="boot"><b>Grudge Circuit</b><div><i></i></div><p>Warming up the engines</p></div><noscript>Grudge Circuit needs JavaScript.</noscript>
+<script type="module" src="/src/main.ts"></script></body></html>

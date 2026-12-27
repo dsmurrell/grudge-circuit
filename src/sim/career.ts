@@ -83,12 +83,12 @@ export function makeOffers(c: Career) {
   const tiers = [top, Math.max(0, top - (r() < .5 ? 0 : 1)), Math.max(0, top - 1)];
   for (let i = out.length; i < 3; i++) {
     const tier = tiers[i], T = TIERS[tier]; let mode: Mode = 'race'; if (c.night >= 2 && i === 1) mode = r() < .5 ? 'elimination' : 'hunt'; else if (c.night >= 4 && r() < .2) mode = r() < .5 ? 'elimination' : 'hunt'; if (c.night < 2) mode = 'race';
-    let pool = TRACKS.filter(t => t.tier <= tier && !used.has(t.id)); if (tier > 0) pool = [...pool, ...pool.filter(t => t.tier === tier)]; const t = c.night === 0 && i === 0 ? TRACKS[0] : pick(r, pool.length ? pool : TRACKS.filter(q => q.tier <= tier)); used.add(t.id);
-    const rev = c.night >= 3 && r() < .4 && !t.ramps?.length; const wet = t.biome === 'city' ? 1 : t.biome === 'docks' ? (r() < .5 ? .7 : .2) : t.biome === 'forest' ? (r() < .4 ? .5 : 0) : t.biome === 'foundry' ? .2 : 0;
+    let pool = TRACKS.filter(t => t.tier <= tier && !used.has(t.id)); if (tier > 0) pool = [...pool, ...pool.filter(t => t.tier === tier)]; const t = c.night === 0 && i === 0 ? TRACKS[0] : pick(r, pool.length ? pool : TRACKS.filter(q => q.tier <= tier && !q.ramps?.length && !out.some(z => z.track === q.id && z.rev))); used.add(t.id);
+    const again = out.some(q => q.track === t.id); const rev = (again || (c.night >= 3 && r() < .4)) && !t.ramps?.length; const wet = t.biome === 'city' ? 1 : t.biome === 'docks' ? (r() < .5 ? .7 : .2) : t.biome === 'forest' ? (r() < .4 ? .5 : 0) : t.biome === 'foundry' ? .2 : 0;
     // rivals near this tier's part of the ladder; anybody nursing a grudge asks to be put in your race
     const mid = [13.5, 9.5, 5.5, 2.5][tier]; const w = L.map((x, k) => ({ id: x.id, w: Math.exp(-((k + 1 - mid) ** 2) / 14) * (.4 + r()) + c.rivals[x.id].grudge / 160 * (Math.abs(k + 1 - mid) < 7 ? 1 : 0) })); if (!c.champion) for (const q of w) if (q.id === 'mother' && tier < 3) q.w = 0; w.sort((a, b) => b.w - a.w); const field = w.slice(0, 5).map(x => x.id);
     const mul = T.mul * (.94 + r() * .16); const purse = PURSE.map(x => Math.round(x * mul * (mode === 'hunt' ? .85 : mode === 'elimination' ? 1.08 : 1) / 10) * 10), points = PTS.map(x => Math.round(x * PMUL[tier]));
-    out.push({ id: `${c.night}-${i}`, tier, track: t.id, rev, mode, laps: t.laps, wet, field, purse, points, contract: contract(r, field, mode, T.mul), title: pick(r, TITLES[mode]) });
+    out.push({ id: `${c.night}-${i}`, tier, track: t.id, rev, mode, laps: t.laps, wet, field, purse, points, contract: contract(r, field, mode, T.mul), title: pick(r, TITLES[mode].filter(q => !out.some(z => z.title === q))) });
   }
   c.offers = out;
 }
